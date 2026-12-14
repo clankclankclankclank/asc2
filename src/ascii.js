@@ -33,6 +33,7 @@ const CELL_FS = /* glsl */`
     vec4 s = texture2D(tScene, (cid + 0.5) * cell / res);
     return own(s.a) > 0.5 ? lum(toS(s.rgb)) : 0.0;
   }
+  float ownAt(vec2 cid){ return own(texture2D(tScene, (cid + 0.5) * cell / res).a); }
   void main(){
     vec2 cid = floor(gl_FragCoord.xy);
     vec3 acc = vec3(0.0); float nA = 0.0, nW = 0.0;
@@ -50,6 +51,11 @@ const CELL_FS = /* glsl */`
     vec3 s = toS(acc / n); float l = lum(s);
     vec3 tint = s / max(max(s.r, max(s.g, s.b)), 1e-3) * mix(0.45, 1.0, clamp(l * 2.6, 0.0, 1.0));
     float code = 0.0;
+  #ifdef FINE
+    // silhouette cells get one step brighter (Astra's trick): figures read as crisp outlined shapes
+    float edge = 1.0 - min(min(ownAt(cid + vec2(1, 0)), ownAt(cid - vec2(1, 0))), min(ownAt(cid + vec2(0, 1)), ownAt(cid - vec2(0, 1))));
+    l += edge * 0.12; tint *= 1.0 + edge * 0.35;
+  #endif
 
     // thin bright lines become directional glyphs: - | / \\ ( )
     float lU = cl(cid + vec2(0, 1)), lD = cl(cid + vec2(0, -1)), lL = cl(cid + vec2(-1, 0)), lR = cl(cid + vec2(1, 0));
