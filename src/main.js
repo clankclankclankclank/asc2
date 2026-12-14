@@ -32,8 +32,8 @@ function resize() {
 }
 function syncAtlas() {
   const m = W3.sparkMat.uniforms;
-  m.tAtlas.value = ascii.atlas.tex; m.uGrid.value.set(ascii.atlas.cols, 2);
-  m.uPx.value = ascii.ch; m.uAspect.value = ascii.cw / ascii.ch;
+  m.tAtlas.value = ascii.fatlas.tex; m.uGrid.value.set(ascii.fatlas.cols, 2);   // meadow sparkles use the small glyphs
+  m.uPx.value = ascii.fch; m.uAspect.value = ascii.fcw / ascii.fch;
   partMat.uniforms.tAtlas.value = ascii.fatlas.tex; partMat.uniforms.uGrid.value.set(ascii.fatlas.cols, 2);
   haloMat.uniforms.uVH.value = ascii.h * ascii.dpr;
   partMat.uniforms.uPx.value = Math.round(ascii.fch * 1.2); partMat.uniforms.uAspect.value = ascii.fcw / ascii.fch;
@@ -218,7 +218,7 @@ function newRun() {
     p: { x: w.start.x + 0.5, y: w.start.y + 0.5, hp: 6, max: 6, inv: 0, dash: 0, dashCd: 0, ddx: 0, ddy: 0, fireCd: 0,
       ax: 0, ay: 1, moving: false, rate: 0.3, dmg: 1, shots: 1, pierce: 0, bounce: 0, speed: 4.3, bspd: 15,
       explode: 0, wisps: 0, leech: 0, dashMax: 1.1, lvl: 1, xp: 0, need: 5, upg: {}, weps: ['staff'], wi: 0 },
-    en: [], bul: [], eb: [], parts: [], gems: [], pots: [], texts: [], rings: [], fx: [], ringT: 0, hitstop: 0, flashT: 0, auto: S ? S.auto : false, target: null, wave: { n: 0, t: 35, left: 0, total: 0 }, drops: [],
+    en: [], bul: [], eb: [], parts: [], gems: [], pots: [], texts: [], rings: [], fx: [], ringT: 0, hitstop: 0, flashT: 0, auto: S ? S.auto : false, target: null, wave: { n: 0, t: 35, left: 0, total: 0 }, drops: [], zaps: [],
     chests: w.chests.map(c => ({ x: c.x + 0.5, y: c.y + 0.5, open: false })),
     kills: 0, flow: null, flowT: 0, boss: null, winT: 0, pending: 0, choices: null,
     campLeft: w.camps.map(() => 0), campsCleared: 0, explored: new Uint8Array(w.MW * w.MH),
@@ -360,24 +360,39 @@ function zap() {
   for (let k = 0; k < 3 + p.shots && target; k++) {
     bolt(from, target); hitSet.add(target);
     damageEnemy(target, p.dmg + 1, target.x - from.x, target.y - from.y);
+    shock(target, 0.6);
     from = target;
     let nx = null, nd = 4.5;
     for (const e of S.en) { if (e.dead || hitSet.has(e)) continue; const d = Math.hypot(e.x - from.x, e.y - from.y); if (d < nd) { nd = d; nx = e; } }
     target = nx;
   }
 }
-// jagged lightning drawn with glyph sparks
-function bolt(a, b) {
+// status effects --------------------------------------------------------
+// shock (Arc Lance): stunned, crackling, flickering blue; the boss only slows
+function shock(e, t) {
+  if (e.dead) return;
+  e.shockT = Math.max(e.shockT || 0, e.type === 'boss' ? t * 0.5 : t);
+  for (let i = 0; i < 6; i++) S.parts.push({ x: e.x, y: e.r + 0.2, z: e.y, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, vz: (Math.random() - 0.5) * 4,
+    life: 0.25, max: 0.25, col: [0.75, 0.9, 1], g: i % 2 ? GL_PLUS : GL_STAR });
+}
+function crackle(e) {   // a short jagged arc jumping off a shocked enemy
+  const a = Math.random() * 6.283, r = e.r + 0.25 + Math.random() * 0.4;
+  bolt({ x: e.x, y: e.y }, { x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r }, 0.25);
+}
+function burn(e, t) { if (!e.dead) { e.burnT = Math.max(e.burnT || 0, t); e.burnTick = e.burnTick || 0.5; } }
+// jagged lightning drawn with glyph sparks, plus a glowing beam (S.zaps -> halos) so it reads as electricity
+function bolt(a, b, jag = 0.4) {
+  S.zaps.push({ a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, t: 0.14, seed: Math.random() * 100 });
   const n = Math.max(4, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.3));
   for (let i = 0; i <= n; i++) {
-    const t = i / n, j = i && i < n ? 0.4 : 0;
+    const t = i / n, j = i && i < n ? jag : 0;
     S.parts.push({ x: a.x + (b.x - a.x) * t + (Math.random() - 0.5) * j, y: 0.8 + (Math.random() - 0.5) * j, z: a.y + (b.y - a.y) * t + (Math.random() - 0.5) * j,
       vx: 0, vy: 0, vz: 0, life: 0.15, max: 0.15, col: [0.8, 0.88, 1], g: i % 2 ? GL_PLUS : GL_STAR, nograv: true });
   }
 }
 function emberBlast(x, y, dmg) {
   const r = 2.3 + 0.3 * S.p.explode;
-  for (const e of S.en) if (!e.dead && Math.hypot(e.x - x, e.y - y) < r + e.r) damageEnemy(e, dmg, e.x - x, e.y - y, 0.4);
+  for (const e of S.en) if (!e.dead && Math.hypot(e.x - x, e.y - y) < r + e.r) { damageEnemy(e, dmg, e.x - x, e.y - y, 0.4); burn(e, 2.5); }
   burst(x, y, 0.5, 40, [255, 140, 60], 1.8); ring(x, y, 0.3, r, 0.3, [255, 160, 70]); ring(x, y, 0.2, r * 0.6, 0.2, [255, 230, 150]);
   S.shake = Math.max(S.shake, 0.22); sfx('boom');
 }
@@ -533,6 +548,18 @@ function updateEnemies(dt0) {
     if (e.slowT > 0) e.slowT -= dt0;
     const dt = e.slowT > 0 ? dt0 * (e.type === 'boss' ? 0.75 : 0.45) : dt0;
     e.flash -= dt0; e.ph += dt;
+    if (e.burnT > 0) {
+      e.burnT -= dt0; e.burnTick -= dt0;
+      if (Math.random() < dt0 * 18) S.parts.push({ x: e.x + (Math.random() - 0.5) * e.r, y: e.r * 0.8, z: e.y + (Math.random() - 0.5) * e.r, vx: 0, vy: 1.5 + Math.random(), vz: 0,
+        life: 0.4, max: 0.4, col: [1, 0.5 + Math.random() * 0.3, 0.15], g: Math.random() < 0.5 ? GL_STAR : GL_DOT, nograv: true });
+      if (e.burnTick <= 0) { e.burnTick = 0.5; damageEnemy(e, 1, 0, 0, 0); if (e.dead) continue; }
+    }
+    if (e.shockT > 0) {
+      e.shockT -= dt0;
+      if (Math.random() < dt0 * 12) crackle(e);
+      if (e.type !== 'boss') { e.cd = Math.max(e.cd, 0.2); if (e.st === 'charge' || e.st === 'wind') { e.st = 'rest'; e.stT = 0.4; } continue; }   // stunned
+    }
+    if (e.slowT > 0 && Math.random() < dt0 * 4) S.parts.push({ x: e.x + (Math.random() - 0.5) * e.r * 1.6, y: e.r * 1.2, z: e.y, vx: 0, vy: -0.4, vz: 0, life: 0.5, max: 0.5, col: [0.6, 0.9, 1], g: GL_STAR, nograv: true });
     const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1e-3;
     if (dist > 30 && e.type !== 'boss') continue;
     if (!e.awake) { if (dist < (e.type === 'boss' ? 9 : 8.5)) wake(e); else continue; }
@@ -759,11 +786,13 @@ function ambient(dt) {
   }
   for (const r of S.rings) r.t += dt;
   S.rings = S.rings.filter(r => r.t < 2.2);
+  for (const z of S.zaps) z.t -= dt;
+  S.zaps = S.zaps.filter(z => z.t > 0);
   toastT -= dt; if (toastT <= 0) toastEl.style.opacity = 0;
 }
 
 // ---------- sync 3D scene with game state ----------
-const camOff = new THREE.Vector3(0, 6.9, 7.6), camLook = new THREE.Vector3(), camRight = new THREE.Vector3();
+const camOff = new THREE.Vector3(0, 9.6, 10.2), camLook = new THREE.Vector3(), camRight = new THREE.Vector3();
 function sync(dt) {
   const p = S.p, t = S.t, gh = W3.groundH;
   // camera
@@ -810,6 +839,7 @@ function sync(dt) {
   // enemies
   for (const e of S.en) {
     e.mesh.position.set(e.x, e.fly ? 0 : Math.max(gh(e.x, e.y), -0.3), e.y);
+    if (e.shockT > 0) { e.mesh.position.x += (Math.random() - 0.5) * 0.08; e.mesh.position.z += (Math.random() - 0.5) * 0.08; }   // electrocuted jitter
     const a = Math.atan2(p.x - e.x, p.y - e.y);
     e.mesh.rotation.y += (((a - e.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 8);
     animEnemy(e, t);
@@ -850,6 +880,21 @@ function sync(dt) {
   boltPool.count = n; trailPool.count = nt; boltPool.instanceMatrix.needsUpdate = trailPool.instanceMatrix.needsUpdate = true;
   if (boltPool.instanceColor) boltPool.instanceColor.needsUpdate = true;
   if (trailPool.instanceColor) trailPool.instanceColor.needsUpdate = true;
+  // lightning beams: a jagged chain of glow points that re-jitters every frame
+  for (const z of S.zaps) {
+    const dx = z.b.x - z.a.x, dy = z.b.y - z.a.y, len = Math.hypot(dx, dy) || 1e-3, n = Math.max(3, Math.ceil(len / 0.2)), k = z.t / 0.14;
+    const px = -dy / len, py = dx / len;
+    for (let i = 0; i <= n; i++) {
+      const f = i / n, j = i && i < n ? (Math.random() - 0.5) * 0.35 : 0;
+      const x = z.a.x + dx * f + px * j, y = z.a.y + dy * f + py * j;
+      halo(x, 0.8, y, [0.45 * k, 0.65 * k, 1.5 * k], 0.6); halo(x, 0.8, y, [1.2 * k, 1.3 * k, 1.6 * k], 0.2);
+    }
+  }
+  // status auras: shocked enemies flicker blue, burning ones glow orange
+  for (const e of S.en) {
+    if (e.shockT > 0 && Math.random() < 0.7) halo(e.x, e.r, e.y, [0.3, 0.5, 1.3], e.r * 2.6);
+    if (e.burnT > 0) halo(e.x, e.r * 0.8, e.y, [0.5, 0.18, 0.02].map(v => v * (0.7 + 0.3 * Math.sin(t * 25 + e.x))), e.r * 2.2);
+  }
   let no = 0, na = 0, ngo = 0;
   for (const e of S.eb) {
     halo(e.x, 0.75, e.y, e.kind === 'goo' ? [0.4, 0.55, 0.1] : e.kind === 'orb' ? [0.65, 0.1, 0.5] : [0.6, 0.3, 0.08], e.kind === 'orb' ? 0.62 : 0.5);
@@ -915,7 +960,7 @@ function drawOverlay() {
   const proj = (x, h, z) => { _p.set(x, h, z).project(camera); return [(_p.x + 1) / 2 * innerWidth, (1 - _p.y) / 2 * innerHeight, _p.z < 1]; };
   octx.textAlign = 'center'; octx.textBaseline = 'middle';
   if (mode !== 'dead') {
-    const [x, y] = proj(S.p.x, 1.85, S.p.y);
+    const [x, y] = proj(S.p.x, 2.15, S.p.y);
     octx.font = '11px Menlo, monospace'; octx.fillStyle = 'rgba(225,232,245,.9)'; octx.fillText('wanderer', x, y);
   }
   // enemy health bars (damaged or elite), drawn as tiny glyph bars
