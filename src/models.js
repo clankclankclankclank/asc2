@@ -23,49 +23,49 @@ function limb(r, len, mat, x, y, z) {
 }
 
 // ---------------------------------------------------------------- the wanderer (player)
-// Like the reference video, the hero is NOT turned into glyphs: a slim dark hooded figure in real shading
-// (FLAG_RAW), so it reads as the one solid thing moving through an ASCII world. ~1.8 units tall.
-const lamR = (color, emissive = 0x000000) => flagged(new THREE.MeshLambertMaterial({ color, emissive }), FLAG_RAW);
-const glowR = color => flagged(new THREE.MeshBasicMaterial({ color }), FLAG_RAW);
+// Matches the reference video's hero: a hooded figure in a long dark-navy coat, drawn in FINE ascii
+// (dense small glyphs: navy body shading reads as = - rows), with pale steel trims that become the bright
+// edge glyphs (pauldrons, bracers, belt, collar). Made a mage: staff with a glowing crystal. ~1.8 units tall.
 export function makeWanderer() {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const coat = lamR(0x27304a, 0x070a12), coatDk = lamR(0x161c2c, 0x04060b), trim = lamR(0x6c7896, 0x0c0f18);
-  const leather = lamR(0x3a2c22, 0x080604), cloth = lamR(0x1c2130), skin = lamR(0x05060a), scarfM = lamR(0x7a2632, 0x14040a);
-  // legs: hip pivots, slim trousers, boots
-  const legL = limb(0.062, 0.62, cloth, -0.09, 0.84, 0), legR = limb(0.062, 0.62, cloth, 0.09, 0.84, 0);
-  for (const l of [legL, legR]) l.add(mesh(new THREE.BoxGeometry(0.11, 0.12, 0.22), leather, 0, -0.78, 0.035));
-  // long coat: fitted at the chest, flaring to a split hem just below the knee
-  const coatG = mesh(new THREE.LatheGeometry([V2(0.27, 0), V2(0.25, 0.08), V2(0.2, 0.45), V2(0.16, 0.78), V2(0.18, 0.98), V2(0.15, 1.06), V2(0, 1.08)], 20), coat, 0, 0.4, 0);
-  const hem = mesh(new THREE.TorusGeometry(0.265, 0.016, 4, 24), trim, 0, 0.42, 0); hem.rotation.x = Math.PI / 2;
-  const slit = mesh(new THREE.BoxGeometry(0.05, 0.42, 0.02), coatDk, 0, 0.62, 0.235); slit.rotation.x = -0.12;
-  const belt = mesh(new THREE.TorusGeometry(0.17, 0.022, 4, 20), leather, 0, 1.0, 0); belt.rotation.x = Math.PI / 2;
-  const pouch = mesh(new THREE.BoxGeometry(0.08, 0.09, 0.05), leather, 0.15, 0.95, 0.09); pouch.rotation.y = 0.6;
+  const coat = lamF(0x34426a, 0x0a0e1c), coatDk = lamF(0x1e2744, 0x060914), steel = lamF(0xc9d3ea, 0x1a1e2a);
+  const leather = lamF(0x3c3448, 0x0a080e), cloth = lamF(0x222a40), voidM = lamF(0x010103);
+  // legs + boots (boots peek out under the coat)
+  const legL = limb(0.065, 0.6, cloth, -0.09, 0.82, 0), legR = limb(0.065, 0.6, cloth, 0.09, 0.82, 0);
+  for (const l of [legL, legR]) l.add(mesh(new THREE.BoxGeometry(0.12, 0.13, 0.22), leather, 0, -0.76, 0.035));
+  // long coat: fitted chest, flaring skirt down to mid-shin
+  const coatG = mesh(new THREE.LatheGeometry([V2(0.3, 0), V2(0.28, 0.08), V2(0.22, 0.5), V2(0.18, 0.86), V2(0.2, 1.1), V2(0.17, 1.2), V2(0, 1.22)], 22), coat, 0, 0.26, 0);
+  const hem = mesh(new THREE.TorusGeometry(0.295, 0.02, 4, 26), coatDk, 0, 0.28, 0); hem.rotation.x = Math.PI / 2;
+  const front = mesh(new THREE.BoxGeometry(0.045, 0.62, 0.02), steel, 0, 0.62, 0.255); front.rotation.x = -0.1;   // bright placket line
+  const belt = mesh(new THREE.TorusGeometry(0.185, 0.028, 4, 22), steel, 0, 0.98, 0); belt.rotation.x = Math.PI / 2;
+  const buckle = mesh(new THREE.BoxGeometry(0.08, 0.07, 0.03), steel, 0, 0.98, 0.19);
+  const book = mesh(new THREE.BoxGeometry(0.1, 0.13, 0.05), leather, -0.17, 0.92, 0.07); book.rotation.y = -0.5;   // spellbook at the hip
   const capePiv = new THREE.Group();   // cloth cape (cloth.js) hangs from this body's shoulders
-  // shoulders: short mantle + a scarf wrapped high on the neck, one tail hanging
-  const mantle = mesh(new THREE.LatheGeometry([V2(0.26, 0), V2(0.24, 0.07), V2(0.15, 0.14), V2(0.06, 0.17)], 18), coatDk, 0, 1.33, 0);
-  const scarf = mesh(new THREE.TorusGeometry(0.1, 0.045, 6, 16), scarfM, 0, 1.5, 0.01); scarf.rotation.x = Math.PI / 2;
-  const tail = mesh(new THREE.BoxGeometry(0.06, 0.26, 0.025), scarfM, -0.06, 1.36, 0.12); tail.rotation.set(0.2, 0, -0.15);
-  // head: a deep hood over a shadowed face; two faint eye glints are the only light on the figure
-  const head = new THREE.Group(); head.position.set(0, 1.64, 0);
-  const hood = sph(0.135, coat, 0, 0.01, -0.015, 16, 12); hood.scale.set(1, 1.15, 1.12);
-  const peak = mesh(new THREE.ConeGeometry(0.07, 0.2, 8), coat, 0, 0.11, -0.12); peak.rotation.x = -1.2;
-  const face = sph(0.09, skin, 0, -0.02, 0.07); face.scale.set(1, 1.15, 0.6);
-  const lip = mesh(new THREE.TorusGeometry(0.095, 0.018, 5, 16), coatDk, 0, -0.005, 0.085);
-  const eyeM = glowR(0x9fdcff);
-  head.add(hood, peak, face, lip, sph(0.012, eyeM, -0.032, 0, 0.12, 6, 5), sph(0.012, eyeM, 0.032, 0, 0.12, 6, 5));
-  // arms: coat sleeves with dark gloves
-  const armL = limb(0.055, 0.5, coat, -0.22, 1.42, 0); armL.rotation.z = -0.12;
-  armL.add(sph(0.05, leather, 0, -0.62, 0));
-  const armR = limb(0.055, 0.46, coat, 0.22, 1.42, 0); armR.rotation.z = 0.1;
-  armR.add(sph(0.05, leather, 0, -0.58, 0));
-  // staff: tall plain shaft with a pale crystal that glows when casting
+  // shoulders: rounded steel pauldrons + a high collar
+  const mantle = mesh(new THREE.LatheGeometry([V2(0.25, 0), V2(0.23, 0.07), V2(0.14, 0.14), V2(0.07, 0.17)], 18), coatDk, 0, 1.33, 0);
+  const pauL = sph(0.1, steel, -0.21, 1.42, 0); pauL.scale.set(1.15, 0.7, 1);
+  const pauR = sph(0.1, steel, 0.21, 1.42, 0); pauR.scale.set(1.15, 0.7, 1);
+  const collar = mesh(new THREE.TorusGeometry(0.095, 0.035, 6, 16), steel, 0, 1.5, 0); collar.rotation.x = Math.PI / 2;
+  // head: round hood (no peak, like the reference), deep void face, two faint eye glints
+  const head = new THREE.Group(); head.position.set(0, 1.65, 0);
+  const hood = sph(0.15, coat, 0, 0.01, -0.02, 18, 14); hood.scale.set(1, 1.1, 1.12);
+  const face = sph(0.1, voidM, 0, -0.025, 0.075); face.scale.set(1, 1.12, 0.6);
+  const lip = mesh(new THREE.TorusGeometry(0.1, 0.022, 5, 16), coatDk, 0, -0.01, 0.09);
+  const eyeM = glowF(0xbff4ff);
+  head.add(hood, face, lip, sph(0.016, eyeM, -0.035, 0, 0.13, 6, 5), sph(0.016, eyeM, 0.035, 0, 0.13, 6, 5));
+  // arms: coat sleeves, bright steel bracers, dark gloves
+  const armL = limb(0.06, 0.48, coat, -0.24, 1.4, 0); armL.rotation.z = -0.12;
+  armL.add(mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.13, 8), steel, 0, -0.46, 0), sph(0.055, leather, 0, -0.62, 0));
+  const armR = limb(0.06, 0.44, coat, 0.24, 1.4, 0); armR.rotation.z = 0.1;
+  armR.add(mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.13, 8), steel, 0, -0.42, 0), sph(0.055, leather, 0, -0.58, 0));
+  // mage staff: tall shaft, steel cage, glowing crystal
   const staff = new THREE.Group(); staff.position.set(0, -0.58, 0.04); armR.add(staff);
-  staff.add(mesh(new THREE.CylinderGeometry(0.018, 0.024, 1.75, 6), leather, 0, 0.3, 0));
-  const cage = mesh(new THREE.TorusGeometry(0.06, 0.012, 4, 12), trim, 0, 1.2, 0);
-  const orb = mesh(new THREE.OctahedronGeometry(0.05), glowR(0xbfefff), 0, 1.22, 0); orb.scale.y = 1.6;
+  staff.add(mesh(new THREE.CylinderGeometry(0.026, 0.03, 1.75, 6), leather, 0, 0.3, 0));
+  const cage = mesh(new THREE.TorusGeometry(0.08, 0.018, 4, 12), steel, 0, 1.22, 0);
+  const orb = mesh(new THREE.OctahedronGeometry(0.07), glowF(0xbfefff), 0, 1.24, 0); orb.scale.y = 1.5;
   staff.add(cage, orb);
-  const lant = mesh(new THREE.BoxGeometry(0.06, 0.08, 0.06), glowR(0xffc070), -0.19, 0.94, 0.07);
-  body.add(legL, legR, coatG, hem, slit, belt, pouch, capePiv, mantle, scarf, tail, head, armL, armR, lant);
+  const lant = mesh(new THREE.BoxGeometry(0.07, 0.09, 0.07), glowF(0xffc070), 0.19, 0.9, 0.07);
+  body.add(legL, legR, coatG, hem, front, belt, buckle, book, capePiv, mantle, pauL, pauR, collar, head, armL, armR, lant);
   g.userData = { body, legL, legR, armL, armR, capePiv, head, staff, orb, mats: [coat, coatDk] };
   return g;
 }

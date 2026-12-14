@@ -1,13 +1,13 @@
 // Verlet cloth cape: a small particle grid pinned along the shoulders of a body group.
 // Simulated in world space, so inertia, turning and dashing make it trail and swing on its own.
 import * as THREE from 'three';
-import { flagged, FLAG_RAW } from './ascii.js';
+import { flagged, FLAG_FINE } from './ascii.js';
 
 const G = -9.8, ITER = 6, DAMP = 0.985;
 
 export class Cape {
   // anchor: Object3D whose local frame defines the shoulder line (top edge at y=top, z=back)
-  constructor(scene, anchor, { cols = 6, rows = 10, width = 0.42, length = 1.02, top = 1.44, back = -0.15, color = 0x1a2132, hem = 0x55607e } = {}) {
+  constructor(scene, anchor, { cols = 6, rows = 10, width = 0.42, length = 1.02, top = 1.44, back = -0.15, color = 0x26304e, hem = 0xaab6d4 } = {}) {
     Object.assign(this, { anchor, cols, rows, width, length, top, back });
     const n = cols * rows;
     this.p = new Float32Array(n * 3); this.o = new Float32Array(n * 3);
@@ -16,8 +16,8 @@ export class Cape {
     const col = new Float32Array(n * 3), base = new THREE.Color(color), trim = new THREE.Color(hem);
     for (let i = 0; i < n; i++) (Math.floor(i / cols) === rows - 1 ? trim : base).toArray(col, i * 3);
     this.geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    // raw shading like the wanderer it belongs to (not glyphs)
-    const mat = flagged(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x05070c, vertexColors: true, side: THREE.DoubleSide }), FLAG_RAW);
+    // fine ascii like the wanderer it belongs to
+    const mat = flagged(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x070a14, vertexColors: true, side: THREE.DoubleSide }), FLAG_FINE);
     this.mesh = new THREE.Mesh(this.geo, mat); this.mesh.frustumCulled = false; scene.add(this.mesh);
     // constraints: structural + shear + bend (skip-one), as [i, j, rest]
     this.c = [];
