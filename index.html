@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moonwell: ASCII roguelike shooter</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: Menlo, Monaco, monospace; color: #cfd6e6; }
+  canvas#game { position: fixed; left: 0; top: 0; cursor: crosshair; }
+  #overlay { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  #hud { position: fixed; left: 14px; top: 10px; font-size: 13px; line-height: 1.55; white-space: pre; text-shadow: 0 0 6px #000; pointer-events: none; }
+  #hud { background: rgba(4,6,12,.55); border: 1px solid #1d2638; padding: 8px 12px; }
+  #hud .lbl { color: #8a94b0; }
+  #hud .hp { color: #ff4a62; text-shadow: 0 0 8px #ff2040; letter-spacing: 1px; }
+  #hud .hpn { color: #ffb0bc; }
+  #hud .xp { color: #7dffb0; text-shadow: 0 0 6px #20a060; }
+  #hud .auto { color: #ff7a5a; text-shadow: 0 0 8px #ff4020; }
+  #hud .dim, .dim { color: #7c86a0; }
+  #mini { position: fixed; right: 12px; top: 12px; width: 192px; height: 128px; image-rendering: pixelated; border: 1px solid #2a3150; opacity: .8; background: #000; }
+  #boss { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); width: min(560px, 70vw); display: none; text-align: center; font-size: 13px; letter-spacing: 4px; color: #e6a0ff; pointer-events: none; text-shadow: 0 0 10px #8030c0; }
+  #boss .bar { position: relative; height: 12px; border: 1px solid #7a44a0; margin-top: 5px; background: rgba(20,6,30,.8); }
+  #boss .fill, #boss .lag { position: absolute; left: 0; top: 0; height: 100%; width: 100%; }
+  #boss .lag { background: #f4e8ff; opacity: .75; }
+  #boss .fill { background: linear-gradient(90deg, #7a20d0, #d060ff); box-shadow: 0 0 12px #c050ff; transition: width .08s; }
+  #boss .mark { position: absolute; left: 50%; top: -3px; width: 2px; height: 16px; background: #ffd870; }
+  #boss .sub { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 2px; margin-top: 3px; color: #b890d8; }
+  #boss.rage .fill { background: linear-gradient(90deg, #c01030, #ff5080); box-shadow: 0 0 14px #ff2050; }
+  #boss.rage { color: #ff90a8; }
+  #wave { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); width: min(340px, 50vw); display: none; text-align: center; font-size: 11px; letter-spacing: 3px; color: #9fb0d0; pointer-events: none; }
+  #wave .bar { height: 5px; border: 1px solid #2d3a58; margin-top: 4px; background: rgba(5,8,16,.8); }
+  #wave .fill { height: 100%; width: 0; background: #5a80c0; }
+  #wave.live { color: #ff9a8a; }
+  #wave.live .fill { background: #ff5a5a; box-shadow: 0 0 8px #ff3030; }
+  canvas#game { cursor: none; }
+  #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); font-size: 18px; color: #ffe9a8; text-shadow: 0 0 12px #000; opacity: 0; transition: opacity .4s; pointer-events: none; white-space: pre; text-align: center; }
+  #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); text-align: center; }
+  #menu.hidden { display: none; }
+  pre.logo { color: #c8f0d0; text-shadow: 0 0 14px #2a8a4a; font-size: 14px; line-height: 1.15; margin: 0 0 14px; display: inline-block; text-align: left; }
+  .box { max-width: 780px; padding: 10px 20px; }
+  .box p { color: #aab3c6; line-height: 1.6; margin: 6px 0; }
+  .key { color: #ffe08a; }
+  .cards { display: flex; gap: 14px; justify-content: center; margin-top: 16px; }
+  .card { background: #070a10; border: 1px solid #2d4a38; color: #dfe6ff; font: inherit; font-size: 13px; padding: 16px 14px; width: 210px; cursor: pointer; text-align: left; line-height: 1.5; }
+  .card:hover { border-color: #7dffb0; box-shadow: 0 0 14px #2a8a4a; }
+  .card b { color: #9fffc0; display: block; margin-bottom: 4px; }
+  /* weapon hotbar */
+  #weps { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+  #weps .slot { position: relative; width: 64px; height: 64px; background: rgba(4,6,12,.7); border: 1px solid #22304a; display: flex; align-items: center; justify-content: center; opacity: .55; transition: all .12s; }
+  #weps .slot.on { opacity: 1; border-color: #ffe08a; box-shadow: 0 0 14px rgba(255,210,110,.45), inset 0 0 12px rgba(255,210,110,.15); transform: translateY(-4px); }
+  #weps .slot img { width: 54px; height: 54px; image-rendering: auto; }
+  #weps .k { position: absolute; left: 4px; top: 2px; font-size: 11px; color: #8a94b0; }
+  #weps .n { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); font-size: 11px; white-space: nowrap; color: #ffe08a; display: none; }
+  #weps .slot.on .n { display: block; }
+  /* choice cards with ASCII art */
+  .card { display: flex; flex-direction: column; align-items: center; text-align: center; position: relative; transition: transform .12s, border-color .12s; }
+  .card:hover { transform: translateY(-4px); }
+  .card img.art { width: 110px; height: 110px; margin: -4px 0 4px; filter: drop-shadow(0 0 8px rgba(120,255,180,.25)); }
+  .card.wep { border-color: #8a6a2a; background: linear-gradient(#120d05, #070a10); }
+  .card.wep b { color: #ffe08a; }
+  .card .tag { font-size: 10px; letter-spacing: 3px; color: #ffb050; margin-bottom: 6px; }
+  /* title key art */
+  #menu.title { background: #000 url(/art/keyart.jpg) center / cover no-repeat; }
+  #menu.title::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.55) 45%, rgba(0,0,0,0) 75%); }
+  #menu.title .box { position: relative; text-align: left; margin-right: auto; margin-left: 5vw; }
+  #menu.title .icons { display: flex; gap: 6px; margin: 12px 0 4px; }
+  #menu.title .icons img { width: 44px; height: 44px; }
+  .ico { width: 20px; height: 20px; vertical-align: middle; }
+  .big { font-size: 28px; letter-spacing: 4px; margin: 0 0 10px; }
+  #help { position: fixed; left: 14px; bottom: 10px; font-size: 11px; color: #59627a; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="overlay"></canvas>
+<div id="hud"></div>
+<div id="weps"></div>
+<canvas id="mini"></canvas>
+<div id="boss">☠ THE HOLLOW KING ☠<div class="bar"><div class="lag"></div><div class="fill"></div><div class="mark"></div></div><div class="sub"><span class="bphase"></span><span class="bnum"></span></div></div>
+<div id="wave"><span class="wlbl"></span><div class="bar"><div class="fill"></div></div></div>
+<div id="toast"></div>
+<div id="help">WASD move · mouse aim · hold click to shoot · F auto aim+fire · SPACE dash · ESC pause · [ ] glyph size</div>
+<div id="menu" class="title"><div class="box">
+<pre class="logo"> __  __  ___   ___  _   _ __        __ _____ _     _
+|  \/  |/ _ \ / _ \| \ | |\ \      / /| ____| |   | |
+| |\/| | | | | | | |  \| | \ \ /\ / / |  _| | |   | |
+| |  | | |_| | |_| | |\  |  \ V  V /  | |___| |___| |___
+|_|  |_|\___/ \___/|_| \_|   \_/\_/   |_____|_____|_____|</pre>
+<p>A moonlit ASCII roguelike shooter. Every run is a new map.</p>
+<p>Fight through the monster camps, open chests, level up and pick boons.<br>
+Then follow the dirt path to the ruins and slay <span class="key">the Hollow King</span>.</p>
+<p><span class="key">WASD</span> move · <span class="key">mouse</span> aim · <span class="key">hold click</span> shoot · <span class="key">SPACE</span> dash · <span class="key">F</span> auto aim+fire · <span class="key">ESC</span> pause</p>
+<div class="icons"><img src="/art/staff.png"><img src="/art/scatter.png"><img src="/art/arc.png"><img src="/art/ember.png"><img src="/art/disc.png"><img src="/art/frost.png"></div>
+<p class="dim">Six weapons to find · chests and elites drop new ones · <span class="key">1-6</span> / <span class="key">Q</span> / wheel to switch</p>
+<p style="margin-top:18px">Click or press <span class="key">ENTER</span> to begin</p>
+</div></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
