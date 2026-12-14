@@ -208,7 +208,7 @@ export function flagged(mat, flag, occlude = false) {
       sh.fragmentShader = 'varying vec3 vWPos; uniform vec3 uCam; uniform vec3 uPlayer;\n' + sh.fragmentShader.replace('void main() {', `void main() {
         vec3 seg = uPlayer - uCam; float tt = clamp(dot(vWPos - uCam, seg) / dot(seg, seg), 0.0, 1.0);
         float dd = length(vWPos - (uCam + seg * tt));
-        if (tt < 0.98 && dd < 1.25 + 0.9 * (1.0 - tt) && vWPos.y > 0.35) discard;`);
+        if (tt < 0.94 && dd < 0.78 && vWPos.y > 0.35) discard;`);
     }
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n gl_FragColor.a = ${flag.toFixed(2)};`);
   };

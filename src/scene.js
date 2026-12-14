@@ -52,7 +52,7 @@ const GRASS_VS = /* glsl */`
     float wind = sin(uTime * 1.6 + iOffset.x * 0.35 + iOffset.z * 0.25) * 0.12 + sin(uTime * 3.1 + iOffset.x * 1.7) * 0.03;
     vec3 push = iOffset - uPlayer; push.y = 0.0; float pd = length(push);
     vec3 bend = lean * h + vec3(wind, 0.0, wind * 0.4) * h * h;
-    if (pd < 1.0) bend += normalize(push + 1e-4) * (1.0 - pd) * 0.6 * h;
+    if (pd < 0.55) bend += normalize(push + 1e-4) * (0.55 - pd) * 0.5 * h;
     vec3 p = iOffset + uCamRight * position.x + vec3(0.0, h * iData.y, 0.0) + bend * iData.y;
     vLamp = smoothstep(6.5, 0.0, distance(iOffset.xz, uPlayer.xz));
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -205,7 +205,7 @@ export function buildWorld(w, scene, ascii, seed) {
   // ---- sparkles over the grass (the white * o . glyphs), some drift like fireflies
   const si = c => SPECIALS.indexOf(c);
   const sPos = [], sGl = [], sPh = [], sCol = [], sSz = [];
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 1500; i++) {   // fewer, dimmer sparkles: the meadow read as noise at 4200
     const x = 2 + R() * (MW - 4), z = 2 + R() * (MH - 4), c = tile(Math.floor(x), Math.floor(z));
     if (c !== 'g' && c !== 'm') continue;
     const h = groundH(x, z); if (h < WATER_Y + 0.1) continue;
@@ -213,7 +213,7 @@ export function buildWorld(w, scene, ascii, seed) {
     sPos.push(x, h + 0.35 + R() * 0.3, z);
     const r = R(); sGl.push(si(r < 0.25 ? '.' : r < 0.65 ? '*' : 'o'));
     sPh.push(fly ? 50 + R() * 40 : R() * 40);
-    if (fly) sCol.push(0.7, 1.3, 0.6); else { const v = 1.0 + R() * 0.6; sCol.push(v, v, v * 1.05); }
+    if (fly) sCol.push(0.7, 1.3, 0.6); else { const v = 0.55 + R() * 0.35; sCol.push(v, v, v * 1.05); }
     sSz.push(fly ? 1.3 : 1.0 + R() * 0.3);
   }
   const sg = new THREE.BufferGeometry();
