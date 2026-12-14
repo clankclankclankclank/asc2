@@ -75,9 +75,9 @@ export function makeWanderer() {
 // layered pauldrons, cuirass, faulds, gauntlets, greaves, a steel brow under the hood. ~1.85 units tall.
 export function makeKnight() {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const coat = lamF(0x2e3b62, 0x080c18), coatDk = lamF(0x1a2240, 0x05070f), steel = lamF(0xd2dcf2, 0x1c2030);
+  const coat = lamF(0x3a4a7a, 0x0a1020), coatDk = lamF(0x222c50, 0x06080f), steel = lamF(0xd2dcf2, 0x1c2030);
   const steelDk = lamF(0x7b88a8, 0x0c0f18), leather = lamF(0x3a3040, 0x0a080e), cloth = lamF(0x1e2538), voidM = lamF(0x010103);
-  const bladeM = lamF(0x4a5f9e, 0x0c1430), edgeM = lamF(0xe8f0ff, 0x30384c);
+  const bladeM = lamF(0x6276b8, 0x101a3c), edgeM = lamF(0xe8f0ff, 0x30384c);
   // legs: dark hose, steel knee cops, greaves and sabatons
   const legL = limb(0.07, 0.6, cloth, -0.1, 0.82, 0), legR = limb(0.07, 0.6, cloth, 0.1, 0.82, 0);
   for (const l of [legL, legR]) {
@@ -129,7 +129,7 @@ export function makeKnight() {
   es.quadraticCurveTo(0.08, L * 0.95, 0.1, L * 0.86); es.quadraticCurveTo(0.135, L * 0.5, 0.035, 0.04);
   const edge = mesh(new THREE.ExtrudeGeometry(es, { ...ex, depth: 0.045 }), edgeM, 0, 0, -0.0225);
   const fuller = mesh(new THREE.BoxGeometry(0.018, L * 0.6, 0.05), coatDk, 0.025, L * 0.36, 0);
-  const bladeG = new THREE.Group(); bladeG.add(blade, edge, fuller); bladeG.position.y = 0.07; bladeG.rotation.x = Math.PI;   // blade runs along -y from the hand
+  const bladeG = new THREE.Group(); bladeG.add(blade, edge, fuller); bladeG.position.y = 0.07; bladeG.rotation.x = Math.PI; bladeG.scale.set(1.6, 1, 1);   // blade runs along -y from the hand; broad slab like the video
   const guard = mesh(new THREE.BoxGeometry(0.3, 0.035, 0.06), steel, 0, 0.04, 0);
   const grip = mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.24, 6), leather, 0, 0.16, 0);
   const pommel = sph(0.035, edgeM, 0, 0.3, 0, 8, 6);
