@@ -477,7 +477,9 @@ function update(dt) {
   const ml = Math.hypot(mx, my); if (ml) { mx /= ml; my /= ml; }
   ndc.set((mouse.x / innerWidth) * 2 - 1, -(mouse.y / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  if (ray.ray.intersectPlane(aimPlane, aimHit)) {
+  // in auto mode the cursor doesn't steer: face the target, else the way you walk
+  if (S.auto && !mouse.down) { if (ml) { p.ax = mx; p.ay = my; } }
+  else if (ray.ray.intersectPlane(aimPlane, aimHit)) {
     const ax = aimHit.x - p.x, ay = aimHit.z - p.y, al = Math.hypot(ax, ay);
     if (al > 0.05) { p.ax = ax / al; p.ay = ay / al; }
   }
@@ -824,7 +826,9 @@ function sync(dt) {
   const alive = mode !== 'dead';
   S.pmesh.visible = alive && !(p.inv > 0 && p.dash <= 0 && Math.floor(t * 14) % 2);
   S.pmesh.position.set(p.x, Math.max(gh(p.x, p.y), -0.12), p.y);   // stands on the water surface
-  S.pmesh.rotation.y = Math.atan2(p.ax, p.ay);
+  // turn the body toward the aim quickly but visibly (shortest way round)
+  const want = Math.atan2(p.ax, p.ay), cur = S.pmesh.rotation.y, d = ((want - cur + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  const r = cur + d * Math.min(1, dt * 16); S.pmesh.rotation.y = Math.atan2(Math.sin(r), Math.cos(r));
   animWanderer(S.pmesh, t, p.moving, clamp(p.fireT / 0.14, 0, 1), p.dash > 0);
   S.cape.update(dt, p.x, p.y, S.pmesh.position.y, t, S.pmesh.visible && !!S.pmesh.parent);
   lantern.position.set(p.x, 1.6, p.y + 0.4);
