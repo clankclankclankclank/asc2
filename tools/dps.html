@@ -1,0 +1,30 @@
+<!-- Weapon DPS harness: run `npm run dev`, open /tools/dps.html; the title shows damage/sec per weapon per scenario. -->
+<!doctype html><body><iframe id="f" src="/?autostart&seed=4&debug" style="width:1000px;height:600px;border:0"></iframe>
+<script>
+const f=document.getElementById('f');
+f.onload=()=>setTimeout(()=>{try{run()}catch(e){document.title='DONE ERR '+e.message+' '+e.stack.split('\n')[1]}},1500);
+function run(){
+  const D=f.contentWindow.__dbg, S=D.S(), p=S.p, out={};
+  p.hp=p.max=9999; S.wave.t=1e9;
+  for(const id of ['scatter','arc','ember','disc','frost']) D.giveWeapon(id);
+  const x0=p.x,y0=p.y;
+  const builds={base:()=>{}, mid:pp=>{pp.dmg+=1; pp.shots+=1; pp.rate*=0.8;}};
+  for(const [bn,bf] of Object.entries(builds)){
+   const keep={dmg:p.dmg,shots:p.shots,rate:p.rate}; bf(p);
+   for(const scen of ['single3','single8','pack5']){
+    const row={};
+    for(let wi=0;wi<6;wi++){
+      for(const e of S.en){ e.dead=true; e.mesh.parent&&e.mesh.parent.remove(e.mesh); } S.en.length=0; S.bul.length=0; S.eb.length=0;
+      p.x=x0;p.y=y0;p.wi=wi;p.fireCd=0;S.auto=true;
+      const dist=scen==='single8'?8:scen==='single3'?3:5, dum=[], n=scen==='pack5'?5:1;
+      for(let k=0;k<n;k++){ const e=D.spawnEnemy('golem',x0+(k-(n-1)/2)*1.1, y0+dist); e.hp=e.maxhp=1e6; e.spd=0; e.awake=true; e.dmg=0; e.cd=1e9; dum.push(e); }
+      for(let i=0;i<150;i++){ if(D.mode()==='choice') D.pickChoice(0); p.x=x0;p.y=y0; D.frame(1/30); }
+      row[p.weps[wi]]=Math.round(dum.reduce((a,e)=>a+(1e6-e.hp),0)/5*10)/10;
+    }
+    out[bn+'_'+scen]=row;
+   }
+   Object.assign(p,keep);
+  }
+  document.title='DONE '+JSON.stringify(out);
+}
+</script>
