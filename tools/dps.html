@@ -6,18 +6,18 @@ f.onload=()=>setTimeout(()=>{try{run()}catch(e){document.title='DONE ERR '+e.mes
 function run(){
   const D=f.contentWindow.__dbg, S=D.S(), p=S.p, out={};
   p.hp=p.max=9999; S.wave.t=1e9;
-  for(const id of ['scatter','arc','ember','disc','frost']) D.giveWeapon(id);
+  for(const id of ['scatter','arc','ember','disc','frost','blade']) D.giveWeapon(id);
   const x0=p.x,y0=p.y;
   const builds={base:()=>{}, mid:pp=>{pp.dmg+=1; pp.shots+=1; pp.rate*=0.8;}};
   for(const [bn,bf] of Object.entries(builds)){
    const keep={dmg:p.dmg,shots:p.shots,rate:p.rate}; bf(p);
-   for(const scen of ['single3','single8','pack5']){
+   for(const scen of ['close1','single3','pack5','closepack']){
     const row={};
-    for(let wi=0;wi<6;wi++){
+    for(let wi=0;wi<p.weps.length;wi++){
       for(const e of S.en){ e.dead=true; e.mesh.parent&&e.mesh.parent.remove(e.mesh); } S.en.length=0; S.bul.length=0; S.eb.length=0;
       p.x=x0;p.y=y0;p.wi=wi;p.fireCd=0;S.auto=true;
-      const dist=scen==='single8'?8:scen==='single3'?3:5, dum=[], n=scen==='pack5'?5:1;
-      for(let k=0;k<n;k++){ const e=D.spawnEnemy('golem',x0+(k-(n-1)/2)*1.1, y0+dist); e.hp=e.maxhp=1e6; e.spd=0; e.awake=true; e.dmg=0; e.cd=1e9; dum.push(e); }
+      const dist={close1:1.4,single3:3,pack5:5,closepack:1.5}[scen], dum=[], n=scen.includes('pack')?5:1;
+      for(let k=0;k<n;k++){ const e=D.spawnEnemy('golem',x0+(k-(n-1)/2)*(scen==='closepack'?0.6:1.1), y0+dist); e.hp=e.maxhp=1e6; e.spd=0; e.awake=true; e.dmg=0; e.cd=1e9; dum.push(e); }
       for(let i=0;i<150;i++){ if(D.mode()==='choice') D.pickChoice(0); p.x=x0;p.y=y0; D.frame(1/30); }
       row[p.weps[wi]]=Math.round(dum.reduce((a,e)=>a+(1e6-e.hp),0)/5*10)/10;
     }

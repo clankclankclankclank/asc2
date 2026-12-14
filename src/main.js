@@ -3,7 +3,7 @@ import './world.js';
 import { AsciiRenderer, occluderUniforms, flagged, FLAG_ASCII, FLAG_FINE, FLAG_RAW, SPECIALS } from './ascii.js';
 import { buildWorld, GRASS_LAYER } from './scene.js';
 import { Cape, selfTestCape } from './cloth.js';
-import { makeWanderer, animWanderer, makeEnemy, animEnemy, prepFlash, lam, glowF, lamF } from './models.js';
+import { makeWanderer, makeKnight, animWanderer, makeEnemy, animEnemy, prepFlash, lam, glowF, lamF } from './models.js';
 
 const { genWorld, testWorld, SOLID } = globalThis.World;
 const $ = id => document.getElementById(id);
@@ -85,7 +85,11 @@ const WEAPONS = {
   ember:   { n: 'Ember Orb',    d: 'Slow fireball that bursts in a wide blast.',  rate: 3.4,  col: [255, 130, 60] },
   disc:    { n: 'Star Disc',    d: 'Returning blade that cuts through everything.', rate: 2.1, col: [255, 230, 120] },
   frost:   { n: 'Frost Needle', d: 'Rapid needles that slow whatever they hit.',  rate: 0.65, col: [150, 240, 255] },
+  blade:   { n: 'Greatsword',   d: 'Wide crescent cleave. Extra shots fling slash waves.', rate: 1.5, col: [205, 220, 255], knight: true },
 };
+// heroes: the mage (staff, ranged) and the knight (greatsword, melee + lunge dash)
+const HEROES = { mage: { n: 'The Wanderer', hp: 6, speed: 4.3, wep: 'staff' }, knight: { n: 'The Knight', hp: 8, speed: 4.1, wep: 'blade' } };
+let HERO = HEROES[new URLSearchParams(location.search).get('hero')] ? new URLSearchParams(location.search).get('hero') : (localStorage.getItem('moonwell.hero') in HEROES ? localStorage.getItem('moonwell.hero') : 'mage');
 for (const W of Object.values(WEAPONS)) W.c = W.col.map(v => v / 255);
 const WEP_IDS = Object.keys(WEAPONS);
 const icon = id => `<img class="ico" src="/art/${id}.png" alt="">`;
@@ -127,6 +131,7 @@ function sfx(name) {
     weapon: () => [392, 523, 784].forEach((f, i) => tone(f, f * 1.01, 0.18, 'square', 0.04, i * 0.08)),
     wave: () => { tone(110, 55, 0.7, 'sawtooth', 0.06); tone(165, 82, 0.7, 'sawtooth', 0.04); },
     swap: () => tone(700, 900, 0.04, 'square', 0.025),
+    blade: () => { noise(0.16, 0.16, 3200); tone(260, 120, 0.12, 'triangle', 0.04); },
   })[name]?.();
 }
 function unlockAudio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { /* no audio */ } } else if (AC.state === 'suspended') AC.resume(); }
@@ -199,7 +204,7 @@ const partMat = new THREE.ShaderMaterial({
       gl_FragColor = vec4(vC, ${FLAG_RAW.toFixed(1)}); }`,
 });
 const partPts = new THREE.Points(partGeo, partMat); partPts.frustumCulled = false; scene.add(partPts);
-const GL_TILDE = SPECIALS.indexOf('~'), GL_STAR = SPECIALS.indexOf('*'), GL_PLUS = SPECIALS.indexOf('+'), GL_DOT = SPECIALS.indexOf('.'), GL_O = SPECIALS.indexOf('o');
+const GL_SLASH = SPECIALS.indexOf(')'), GL_TILDE = SPECIALS.indexOf('~'), GL_STAR = SPECIALS.indexOf('*'), GL_PLUS = SPECIALS.indexOf('+'), GL_DOT = SPECIALS.indexOf('.'), GL_O = SPECIALS.indexOf('o');
 
 // ---------- run setup ----------
 function newRun() {
@@ -211,14 +216,14 @@ function newRun() {
   if (S) { for (const e of S.en) scene.remove(e.mesh); scene.remove(S.pmesh); scene.remove(S.cape.mesh); S.cape.geo.dispose(); for (const c of S.chests) scene.remove(c.mesh); }
   W3 = buildWorld(w, scene, ascii, seed);
   syncAtlas();
-  const pmesh = makeWanderer(); scene.add(pmesh);
+  const H = HEROES[HERO], pmesh = HERO === 'knight' ? makeKnight() : makeWanderer(); scene.add(pmesh);
   S = {
     w, seed, t: 0, time: 0, used: false, shake: 0, hurtT: 0, pmesh, cape: new Cape(scene, pmesh.userData.body),
     cam: new THREE.Vector3(w.start.x, 0, w.start.y),
-    p: { x: w.start.x + 0.5, y: w.start.y + 0.5, hp: 6, max: 6, inv: 0, dash: 0, dashCd: 0, ddx: 0, ddy: 0, fireCd: 0,
-      ax: 0, ay: 1, moving: false, rate: 0.3, dmg: 1, shots: 1, pierce: 0, bounce: 0, speed: 4.3, bspd: 15,
-      explode: 0, wisps: 0, leech: 0, dashMax: 1.1, lvl: 1, xp: 0, need: 5, upg: {}, weps: ['staff'], wi: 0 },
-    en: [], bul: [], eb: [], parts: [], gems: [], pots: [], texts: [], rings: [], fx: [], ringT: 0, hitstop: 0, flashT: 0, auto: S ? S.auto : false, target: null, wave: { n: 0, t: 35, left: 0, total: 0 }, drops: [], zaps: [],
+    p: { x: w.start.x + 0.5, y: w.start.y + 0.5, hp: H.hp, max: H.hp, inv: 0, dash: 0, dashCd: 0, ddx: 0, ddy: 0, fireCd: 0,
+      ax: 0, ay: 1, moving: false, rate: 0.3, dmg: 1, shots: 1, pierce: 0, bounce: 0, speed: H.speed, bspd: 15,
+      explode: 0, wisps: 0, leech: 0, dashMax: 1.1, lvl: 1, xp: 0, need: 5, upg: {}, weps: [H.wep], wi: 0, hero: HERO },
+    en: [], bul: [], eb: [], parts: [], gems: [], pots: [], texts: [], rings: [], fx: [], ringT: 0, hitstop: 0, flashT: 0, auto: S ? S.auto : false, target: null, wave: { n: 0, t: 35, left: 0, total: 0 }, drops: [], zaps: [], slashes: [],
     chests: w.chests.map(c => ({ x: c.x + 0.5, y: c.y + 0.5, open: false })),
     kills: 0, flow: null, flowT: 0, boss: null, winT: 0, pending: 0, choices: null,
     campLeft: w.camps.map(() => 0), campsCleared: 0, explored: new Uint8Array(w.MW * w.MH),
@@ -346,6 +351,27 @@ function fire() {
   else if (wid === 'disc') { const n = Math.min(2, p.shots); for (let i = 0; i < n; i++) shoot(a + (i - (n - 1) / 2) * 0.35, 13, 1.8, { pierce: 999, t: 0, hitT: new Map() }); }
   else if (wid === 'frost') shoot(a + (Math.random() - 0.5) * 0.08, p.bspd * 1.45, 0.6, { slow: true });
   else if (wid === 'arc') zap();
+  else if (wid === 'blade') cleave(a);
+}
+const bladeReach = p => 1.9 * Math.sqrt(p.bspd / 15);
+// Greatsword: everything in a ~140 degree crescent in front is cut and knocked back; extra shots fling slash waves
+function cleave(a) {
+  const p = S.p, R = bladeReach(p);
+  p.fireT = 0.3; let hits = 0;
+  for (const e of S.en) {
+    if (e.dead) continue;
+    const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
+    if (d > R + e.r || (d > 0.35 && (dx * p.ax + dy * p.ay) / d < 0.34) || !canSee(p.x, p.y, e.x, e.y)) continue;
+    damageEnemy(e, p.dmg * 2, dx, dy, 0.1); hits++;
+    spray(e.x, e.y, 0.8, dx, dy, 4, [230, 240, 255], 5, 0.6, GL_SLASH);
+    if (p.explode && Math.random() < 0.35) explode(e.x, e.y, p.explode);
+  }
+  if (hits) { S.shake = Math.max(S.shake, 0.1 + hits * 0.02); sfx('hit'); }
+  S.slashes.push({ x: p.x, y: p.y, yaw: Math.atan2(p.ax, p.ay), R, t: 0, max: 0.24 });
+  for (let i = 1; i < p.shots; i++) {
+    const aa = a + (i - p.shots / 2) * 0.22, c = Math.cos(aa), sn = Math.sin(aa);
+    S.bul.push({ x: p.x + c * 0.6, y: p.y + sn * 0.6, vx: c * 11, vy: sn * 11, life: 0.45, dmg: p.dmg + 1, pierce: 1 + p.pierce, bounce: p.bounce, hit: new Set(), kind: 'blade' });
+  }
 }
 // Arc Lance: hitscan into the aim cone, then chain to the nearest unhit foe
 function zap() {
@@ -490,16 +516,22 @@ function update(dt) {
     p.dash = 0.17; p.dashCd = p.dashMax; p.inv = Math.max(p.inv, 0.3);
     ring(p.x, p.y, 0.2, 1.3, 0.25, [120, 190, 255]);
     p.ddx = ml ? mx : p.ax; p.ddy = ml ? my : p.ay;
+    p.dashHit = new Set();
   }
   p.moving = false;
   if (p.dash > 0) {
     p.dash -= dt; move(p, p.ddx * 15 * dt, p.ddy * 15 * dt, 0.26, 'wade'); p.moving = true;
+    if (p.hero === 'knight') for (const e of S.en) {   // knight's dash is a lunge: it cuts what it passes through
+      if (e.dead || p.dashHit.has(e) || Math.hypot(e.x - p.x, e.y - p.y) > 0.55 + e.r) continue;
+      p.dashHit.add(e); damageEnemy(e, p.dmg * 2 + 1, p.ddx, p.ddy, 0.4); spray(e.x, e.y, 0.8, p.ddx, p.ddy, 5, [230, 240, 255], 6, 0.5, GL_SLASH);
+    }
     S.parts.push({ x: p.x, y: 0.6 + Math.random() * 0.5, z: p.y, vx: 0, vy: 0.5, vz: 0, life: 0.35, max: 0.35, col: [0.35, 0.6, 1], g: GL_STAR });
   } else if (ml) { move(p, mx * p.speed * dt, my * p.speed * dt, 0.26, 'wade'); p.moving = true; }
   // F: auto-aim at the nearest visible enemy and fire on its own
   S.target = S.auto ? autoTarget() : null;
   if (S.target) { const dx = S.target.x - p.x, dy = S.target.y - p.y, l = Math.hypot(dx, dy) || 1; p.ax = dx / l; p.ay = dy / l; }
-  if ((mouse.down || S.target) && p.fireCd <= 0) fire();
+  const melee = p.weps[p.wi] === 'blade', inReach = S.target && Math.hypot(S.target.x - p.x, S.target.y - p.y) < bladeReach(p) + S.target.r + 0.5;
+  if ((mouse.down || (S.target && (!melee || inReach))) && p.fireCd <= 0) fire();
   if (!(S.boss && S.boss.awake)) { S.wave.t -= dt; if (S.wave.t <= 0) spawnWave(); }
 
   S.flowT -= dt;
@@ -727,7 +759,7 @@ function updateBullets(dt) {
   S.eb = S.eb.filter(b => b.life > 0);
 }
 function dropWeapon(x, y) {
-  const missing = WEP_IDS.filter(id => !S.p.weps.includes(id) && !S.drops.some(d => d.wep === id));
+  const missing = WEP_IDS.filter(id => !S.p.weps.includes(id) && !WEAPONS[id].knight && !S.drops.some(d => d.wep === id));
   if (!missing.length) return;
   S.drops.push({ x, y, wep: missing[(Math.random() * missing.length) | 0], t: 0 });
   ring(x, y, 0.2, 1.4, 0.5, [255, 230, 140]);
@@ -829,7 +861,7 @@ function sync(dt) {
   // turn the body toward the aim quickly but visibly (shortest way round)
   const want = Math.atan2(p.ax, p.ay), cur = S.pmesh.rotation.y, d = ((want - cur + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
   const r = cur + d * Math.min(1, dt * 16); S.pmesh.rotation.y = Math.atan2(Math.sin(r), Math.cos(r));
-  animWanderer(S.pmesh, t, p.moving, clamp(p.fireT / 0.14, 0, 1), p.dash > 0);
+  animWanderer(S.pmesh, t, p.moving, clamp(p.fireT / (p.hero === 'knight' && p.weps[p.wi] === 'blade' ? 0.3 : 0.14), 0, 1), p.dash > 0);
   S.cape.update(dt, p.x, p.y, S.pmesh.position.y, t, S.pmesh.visible && !!S.pmesh.parent);
   lantern.position.set(p.x, 1.6, p.y + 0.4);
   lantern.intensity = alive ? 9 * (0.9 + 0.1 * Math.sin(t * 9) * Math.sin(t * 5.3)) : 0;
@@ -873,10 +905,11 @@ function sync(dt) {
     else if (k === 'disc') _s.set(2.4, 0.45, 2.4);
     else if (k === 'frost') _s.set(0.5, 0.5, 2.2);
     else if (k === 'scatter') _s.setScalar(0.65);
+    else if (k === 'blade') _s.set(3.4, 0.4, 0.7);
     else _s.setScalar(1);
     const wc = WEAPONS[k].c;
     _m.compose(_p.set(bl.x, 0.75, bl.y), _q, _s); boltPool.setColorAt(n, _c.setRGB(0.55 + wc[0] * 0.6, 0.55 + wc[1] * 0.6, 0.55 + wc[2] * 0.6)); boltPool.setMatrixAt(n++, _m);
-    halo(bl.x, 0.75, bl.y, [wc[0] * 0.5, wc[1] * 0.5, wc[2] * 0.5], k === 'ember' ? 1.0 : k === 'disc' ? 0.75 : k === 'scatter' ? 0.32 : 0.5);
+    halo(bl.x, 0.75, bl.y, [wc[0] * 0.5, wc[1] * 0.5, wc[2] * 0.5], k === 'ember' ? 1.0 : k === 'disc' || k === 'blade' ? 0.75 : k === 'scatter' ? 0.32 : 0.5);
     if (k === 'ember' && Math.random() < 0.5) S.parts.push({ x: bl.x, y: 0.8, z: bl.y, vx: (Math.random() - 0.5), vy: 1.2, vz: (Math.random() - 0.5), life: 0.35, max: 0.35, col: [1, 0.55, 0.2], g: GL_STAR, nograv: true });
     const l = Math.hypot(bl.vx, bl.vy) || 1;
     for (let j = 1; j <= 4; j++) { _m.compose(_p.set(bl.x - bl.vx / l * j * 0.14, 0.75, bl.y - bl.vy / l * j * 0.14), _q.identity(), _s.setScalar(1.3 - j * 0.24)); trailPool.setColorAt(nt, _c.setRGB(wc[0] * 0.5, wc[1] * 0.5, wc[2] * 0.5)); trailPool.setMatrixAt(nt++, _m); }
@@ -894,6 +927,19 @@ function sync(dt) {
       halo(x, 0.8, y, [0.45 * k, 0.65 * k, 1.5 * k], 0.6); halo(x, 0.8, y, [1.2 * k, 1.3 * k, 1.6 * k], 0.2);
     }
   }
+  // greatsword crescents: a glowing arc that sweeps the same way the body turns, shedding ) glyphs at its edge
+  for (const sl of S.slashes) {
+    sl.t += dt;
+    const q = Math.min(1, sl.t / sl.max), e = 1 - (1 - q) ** 3, fade = 1 - Math.max(0, (sl.t - sl.max) / 0.12), n = 26;
+    for (let i = 0; i <= n; i++) {
+      const f = (i / n) * e, ph = sl.yaw + 1.25 - f * 2.5, lead = 1 - (e - f) / Math.max(e, 1e-3);
+      const k = fade * (0.25 + 0.75 * lead), x = sl.x + Math.sin(ph) * sl.R, y = sl.y + Math.cos(ph) * sl.R;
+      halo(x, 0.85, y, [0.35 * k, 0.45 * k, 0.9 * k], 0.34); halo(x, 0.85, y, [1.1 * k, 1.15 * k, 1.3 * k], 0.13);
+      const r2 = sl.R * 0.8; halo(sl.x + Math.sin(ph) * r2, 0.85, sl.y + Math.cos(ph) * r2, [0.5 * k, 0.55 * k, 0.8 * k], 0.09);
+    }
+    if (q < 1) { const ph = sl.yaw + 1.25 - e * 2.5; S.parts.push({ x: sl.x + Math.sin(ph) * sl.R, y: 0.85, z: sl.y + Math.cos(ph) * sl.R, vx: Math.cos(ph) * 1.5, vy: 0.4, vz: -Math.sin(ph) * 1.5, life: 0.25, max: 0.25, col: [0.85, 0.9, 1], g: GL_SLASH, nograv: true }); }
+  }
+  S.slashes = S.slashes.filter(sl => sl.t < sl.max + 0.12);
   // status auras: shocked enemies flicker blue, burning ones glow orange
   for (const e of S.en) {
     if (e.shockT > 0 && Math.random() < 0.7) halo(e.x, e.r, e.y, [0.3, 0.5, 1.3], e.r * 2.6);
@@ -965,7 +1011,7 @@ function drawOverlay() {
   octx.textAlign = 'center'; octx.textBaseline = 'middle';
   if (mode !== 'dead') {
     const [x, y] = proj(S.p.x, 2.15, S.p.y);
-    octx.font = '11px Menlo, monospace'; octx.fillStyle = 'rgba(225,232,245,.9)'; octx.fillText('wanderer', x, y);
+    octx.font = '11px Menlo, monospace'; octx.fillStyle = 'rgba(225,232,245,.9)'; octx.fillText(S.p.hero === 'knight' ? 'knight' : 'wanderer', x, y);
   }
   // enemy health bars (damaged or elite), drawn as tiny glyph bars
   octx.font = '9px Menlo, monospace';
@@ -1087,7 +1133,7 @@ function drawMini() {
 }
 function openChoice(title) {
   const p = S.p, pool2 = UPG.filter(u => !u.max || (p.upg[u.id] || 0) < u.max), ch = [];
-  const missing = WEP_IDS.filter(id => !p.weps.includes(id));
+  const missing = WEP_IDS.filter(id => !p.weps.includes(id) && !WEAPONS[id].knight);
   if (missing.length && (title === 'TREASURE' || Math.random() < 0.25)) {
     const id = missing[(Math.random() * missing.length) | 0];
     ch.push({ wep: id, n: WEAPONS[id].n, d: WEAPONS[id].d });
@@ -1127,6 +1173,12 @@ function startRun() {
   toast('Follow the dirt path to the ruins.\nSlay the Hollow King.');
 }
 function restart() { newRun(); startRun(); }
+function pickHero(h) {
+  if (h !== HERO) { HERO = h; newRun(); }
+  try { localStorage.setItem('moonwell.hero', h); } catch { /* private mode */ }
+  startRun();
+}
+for (const b of document.querySelectorAll('.card.hero')) b.classList.toggle('sel', b.dataset.hero === HERO);
 function pause() { mode = 'paused'; clearInput(); menu.innerHTML = '<div class="box"><div class="big">PAUSED</div><p>Press <span class="key">ESC</span> or click to resume</p></div>'; menu.classList.remove('hidden'); }
 function resume() { mode = 'play'; menu.classList.add('hidden'); }
 
@@ -1140,12 +1192,13 @@ addEventListener('keydown', e => {
     resize(); toast(`glyph size ${ascii.cellCss.w}x${ascii.cellCss.h}`);
   }
   if (mode === 'play' && S) {
-    const p = S.p, k = /^Digit([1-6])$/.exec(e.code);
+    const p = S.p, k = /^Digit([1-7])$/.exec(e.code);
     if (k && p.weps[+k[1] - 1]) { p.wi = +k[1] - 1; sfx('swap'); }
     if (e.code === 'KeyQ') { p.wi = (p.wi + 1) % p.weps.length; sfx('swap'); }
   }
   if (e.code === 'KeyF' && S) { S.auto = !S.auto; toast(S.auto ? 'AUTO AIM + FIRE: ON' : 'AUTO AIM + FIRE: OFF'); }
-  if (mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) startRun();
+  if (mode === 'title' && (e.code === 'Digit1' || e.code === 'Digit2')) pickHero(e.code === 'Digit1' ? 'mage' : 'knight');
+  else if (mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) startRun();
   else if (mode === 'choice' && /^Digit[123]$/.test(e.code)) pickChoice(+e.code[5] - 1);
   else if ((mode === 'dead' || mode === 'win') && e.code === 'KeyR') restart();
   else if (e.code === 'Escape') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
@@ -1159,6 +1212,8 @@ addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlock
 addEventListener('mouseup', () => { mouse.down = false; });
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 menu.addEventListener('click', e => {
+  const h = e.target.closest('.hero');
+  if (h) return pickHero(h.dataset.hero);
   const c = e.target.closest('.card');
   if (c) return pickChoice(+c.dataset.i);
   if (mode === 'title') startRun();
