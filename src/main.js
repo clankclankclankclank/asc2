@@ -89,7 +89,10 @@ const WEAPONS = {
 };
 // heroes: the mage (staff, ranged) and the knight (greatsword, melee + lunge dash)
 const HEROES = { mage: { n: 'The Wanderer', hp: 6, speed: 4.3, wep: 'staff' }, knight: { n: 'The Knight', hp: 8, speed: 4.1, wep: 'blade' } };
-let HERO = HEROES[new URLSearchParams(location.search).get('hero')] ? new URLSearchParams(location.search).get('hero') : (localStorage.getItem('moonwell.hero') in HEROES ? localStorage.getItem('moonwell.hero') : 'mage');
+let HERO = new URLSearchParams(location.search).get('hero');
+if (!HEROES[HERO]) { try { HERO = localStorage.getItem('moonwell.hero'); } catch { HERO = null; } if (!HEROES[HERO]) HERO = 'mage'; }
+// boon text as the knight reads it
+const KNIGHT_D = { multi: '+1 slash wave per swing', rate: 'Swing 18% faster', dmg: '+1 sword damage', pierce: 'Slash waves pierce +1 enemy', bounce: 'Slash waves bounce off walls +1', explode: 'Cuts and waves may burst', range: 'Longer reach, faster waves' };
 for (const W of Object.values(WEAPONS)) W.c = W.col.map(v => v / 255);
 const WEP_IDS = Object.keys(WEAPONS);
 const icon = id => `<img class="ico" src="/art/${id}.png" alt="">`;
@@ -759,7 +762,7 @@ function updateBullets(dt) {
   S.eb = S.eb.filter(b => b.life > 0);
 }
 function dropWeapon(x, y) {
-  const missing = WEP_IDS.filter(id => !S.p.weps.includes(id) && !WEAPONS[id].knight && !S.drops.some(d => d.wep === id));
+  const missing = WEP_IDS.filter(id => !S.p.weps.includes(id) && !!WEAPONS[id].knight === (S.p.hero === 'knight') && !S.drops.some(d => d.wep === id));
   if (!missing.length) return;
   S.drops.push({ x, y, wep: missing[(Math.random() * missing.length) | 0], t: 0 });
   ring(x, y, 0.2, 1.4, 0.5, [255, 230, 140]);
@@ -1133,7 +1136,7 @@ function drawMini() {
 }
 function openChoice(title) {
   const p = S.p, pool2 = UPG.filter(u => !u.max || (p.upg[u.id] || 0) < u.max), ch = [];
-  const missing = WEP_IDS.filter(id => !p.weps.includes(id) && !WEAPONS[id].knight);
+  const missing = WEP_IDS.filter(id => !p.weps.includes(id) && !!WEAPONS[id].knight === (p.hero === 'knight'));
   if (missing.length && (title === 'TREASURE' || Math.random() < 0.25)) {
     const id = missing[(Math.random() * missing.length) | 0];
     ch.push({ wep: id, n: WEAPONS[id].n, d: WEAPONS[id].d });
@@ -1141,7 +1144,7 @@ function openChoice(title) {
   while (ch.length < 3 && pool2.length) ch.push(pool2.splice((Math.random() * pool2.length) | 0, 1)[0]);
   S.choices = ch; mode = 'choice'; mouse.down = false;
   menu.innerHTML = `<div class="box"><div class="big">${title}</div><p>Choose one · press 1, 2 or 3</p><div class="cards">${ch
-    .map((u, i) => `<button class="card${u.wep ? ' wep' : ''}" data-i="${i}"><img class="art" src="/art/${u.wep || u.id}.png" alt=""><b>[${i + 1}] ${u.n}</b>${u.wep ? '<span class="tag">NEW WEAPON</span>' : ''}${u.d}${p.upg[u.id] ? ` <span class="dim">(have ${p.upg[u.id]})</span>` : ''}</button>`)
+    .map((u, i) => `<button class="card${u.wep ? ' wep' : ''}" data-i="${i}"><img class="art" src="/art/${u.wep || u.id}.png" alt=""><b>[${i + 1}] ${u.n}</b>${u.wep ? '<span class="tag">NEW WEAPON</span>' : ''}${(p.hero === 'knight' && KNIGHT_D[u.id]) || u.d}${p.upg[u.id] ? ` <span class="dim">(have ${p.upg[u.id]})</span>` : ''}</button>`)
     .join('')}</div></div>`;
   menu.classList.remove('hidden');
 }
@@ -1163,7 +1166,7 @@ function endScreen(won) {
     <p>${won ? 'Moonlight returns to the well.' : 'The meadow claims another wanderer.'}</p>
     <p>Time ${fmt(S.time)} · Level ${p.lvl} · Kills ${S.kills} · Camps ${S.campsCleared}/${S.w.camps.length}</p>
     <p class="dim">Boons: ${ups}</p>
-    <p>Press <span class="key">R</span> or click for a new run on a new map</p></div>`;
+    <p>Press <span class="key">R</span> or click for a new run on a new map · <span class="key">1</span> Wanderer / <span class="key">2</span> Knight to switch hero</p></div>`;
   setTimeout(() => menu.classList.remove('hidden'), won ? 0 : 700);
 }
 function clearInput() { for (const k in keys) delete keys[k]; mouse.down = false; }
@@ -1201,6 +1204,7 @@ addEventListener('keydown', e => {
   else if (mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) startRun();
   else if (mode === 'choice' && /^Digit[123]$/.test(e.code)) pickChoice(+e.code[5] - 1);
   else if ((mode === 'dead' || mode === 'win') && e.code === 'KeyR') restart();
+  else if ((mode === 'dead' || mode === 'win') && (e.code === 'Digit1' || e.code === 'Digit2')) { HERO = e.code === 'Digit1' ? 'mage' : 'knight'; try { localStorage.setItem('moonwell.hero', HERO); } catch { /* blocked */ } restart(); }
   else if (e.code === 'Escape') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
 });
 addEventListener('keyup', e => { delete keys[e.code]; });
