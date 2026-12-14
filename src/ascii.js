@@ -114,12 +114,14 @@ const FINAL_FS = /* glsl */`
   }
 `;
 
-function buildAtlas(cw, ch) {
+// the fine layer (characters) uses a short classic ramp so bodies read as = - : rows with # @ highlights, like the reference
+const FINE_RAMP = ".:-=+*#%@";
+function buildAtlas(cw, ch, chars = RAMP_CANDIDATES) {
   const font = `${Math.round(ch * 0.74)}px Menlo, "DejaVu Sans Mono", Consolas, monospace`;
   const m = document.createElement('canvas'); m.width = cw; m.height = ch;
   const mc = m.getContext('2d', { willReadFrequently: true });
   mc.font = font; mc.textAlign = 'center'; mc.textBaseline = 'middle'; mc.fillStyle = '#fff';
-  const cov = [...RAMP_CANDIDATES].map(c => {
+  const cov = [...chars].map(c => {
     mc.clearRect(0, 0, cw, ch); mc.fillText(c, cw / 2, ch / 2);
     const d = mc.getImageData(0, 0, cw, ch).data; let s = 0;
     for (let i = 3; i < d.length; i += 4) s += d[i];
@@ -159,7 +161,7 @@ export class AsciiRenderer {
     this.sceneRT?.dispose(); this.cellRT?.dispose(); this.atlas?.tex.dispose(); this.fcellRT?.dispose(); this.fatlas?.tex.dispose();
     this.cellMat?.dispose(); this.fcellMat?.dispose(); this.finalMat?.dispose();
     this.fcellRT = new THREE.WebGLRenderTarget(fcols, frows, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-    this.fatlas = buildAtlas(fcw, fch);
+    this.fatlas = buildAtlas(fcw, fch, FINE_RAMP);
     this.sceneRT = new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType });
     this.cellRT = new THREE.WebGLRenderTarget(cols, rows, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
     this.atlas = buildAtlas(cw, ch);
