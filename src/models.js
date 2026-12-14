@@ -1,7 +1,7 @@
 // Characters built from primitives, drawn on the FINE ascii layer (half-size glyphs) so they read clearly.
 // Silhouette + strong light/dark contrast matter more than polygon detail: dark voids, bright trims, glowing eyes.
 import * as THREE from 'three';
-import { flagged, FLAG_ASCII, FLAG_FINE } from './ascii.js';
+import { flagged, FLAG_ASCII, FLAG_FINE, FLAG_RAW } from './ascii.js';
 
 // world props (coarse layer)
 export const lam = (color, emissive = 0x000000, ei = 1) =>
@@ -23,63 +23,67 @@ function limb(r, len, mat, x, y, z) {
 }
 
 // ---------------------------------------------------------------- the wanderer (player)
-// Every model faces +z. userData.mats lists materials that flash white on hit.
+// Like the reference video, the hero is NOT turned into glyphs: a slim dark hooded figure in real shading
+// (FLAG_RAW), so it reads as the one solid thing moving through an ASCII world. ~1.8 units tall.
+const lamR = (color, emissive = 0x000000) => flagged(new THREE.MeshLambertMaterial({ color, emissive }), FLAG_RAW);
+const glowR = color => flagged(new THREE.MeshBasicMaterial({ color }), FLAG_RAW);
 export function makeWanderer() {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const cloakM = lamF(0x9aa6c4), cloakDk = lamF(0x55607e), trim = lamF(0xd9c58a, 0x1a1408), voidM = lamF(0x020204);
-  const scarfM = lamF(0xc2404e, 0x200508), bootM = lamF(0x3a2a22), legM = lamF(0x2a2e3c), woodM = lamF(0x8a6038), glove = lamF(0x4a3a30);
-  const legL = limb(0.07, 0.26, legM, -0.1, 0.42, 0), legR = limb(0.07, 0.26, legM, 0.1, 0.42, 0);
-  legL.add(mesh(new THREE.BoxGeometry(0.13, 0.1, 0.2), bootM, 0, -0.38, 0.03));
-  legR.add(mesh(new THREE.BoxGeometry(0.13, 0.1, 0.2), bootM, 0, -0.38, 0.03));
-  // robe: flared lathe with a trim hem, belt, and a back cape that sways
-  const robe = mesh(new THREE.LatheGeometry([V2(0.3, 0), V2(0.28, 0.06), V2(0.23, 0.35), V2(0.19, 0.6), V2(0.18, 0.72), V2(0, 0.74)], 18), cloakM, 0, 0.3, 0);
-  const hem = mesh(new THREE.TorusGeometry(0.29, 0.025, 4, 24), trim, 0, 0.32, 0); hem.rotation.x = Math.PI / 2;
-  const belt = mesh(new THREE.TorusGeometry(0.19, 0.03, 4, 20), bootM, 0, 0.84, 0); belt.rotation.x = Math.PI / 2;
-  const buckle = mesh(new THREE.BoxGeometry(0.08, 0.07, 0.03), trim, 0, 0.84, 0.19);
-  const capePiv = new THREE.Group(); capePiv.position.set(0, 1.12, -0.16);
-  // the cape itself is a verlet cloth (cloth.js) pinned to this body's shoulders
-  const mantle = mesh(new THREE.LatheGeometry([V2(0.25, 0), V2(0.22, 0.12), V2(0.14, 0.2), V2(0, 0.22)], 16), cloakDk, 0, 0.98, 0);
-  const scarf = mesh(new THREE.TorusGeometry(0.15, 0.055, 6, 16), scarfM, 0, 1.17, 0.01); scarf.rotation.x = Math.PI / 2;
-  const tail = mesh(new THREE.BoxGeometry(0.08, 0.3, 0.03), scarfM, 0.09, 1.0, -0.17); tail.rotation.z = 0.25;
-  // hood with a long peak, a black void for a face and two small glowing eyes
-  const head = new THREE.Group(); head.position.set(0, 1.33, 0);
-  const hood = sph(0.2, cloakM, 0, 0, -0.01, 14, 10); hood.scale.set(1, 1.12, 1.1);
-  const peak = mesh(new THREE.ConeGeometry(0.11, 0.32, 8), cloakM, 0, 0.1, -0.2); peak.rotation.x = -1.15;
-  const rim = mesh(new THREE.TorusGeometry(0.13, 0.03, 5, 16), trim, 0, -0.01, 0.13);
-  const face = sph(0.13, voidM, 0, -0.02, 0.1); face.scale.set(1, 1.1, 0.55);
-  const eyeM = glowF(0xbff4ff);
-  head.add(hood, peak, rim, face, sph(0.022, eyeM, -0.045, 0, 0.17, 6, 5), sph(0.022, eyeM, 0.045, 0, 0.17, 6, 5));
-  const armL = limb(0.06, 0.34, cloakM, -0.25, 1.08, 0); armL.rotation.z = -0.18;
-  armL.add(sph(0.07, glove, 0, -0.48, 0));
-  const armR = limb(0.06, 0.3, cloakM, 0.25, 1.08, 0); armR.rotation.z = 0.15;
-  armR.add(sph(0.07, glove, 0, -0.44, 0));
-  // staff in the right hand: shaft, crescent head, glowing orb
-  const staff = new THREE.Group(); staff.position.set(0, -0.44, 0.04); armR.add(staff);
-  staff.add(mesh(new THREE.CylinderGeometry(0.025, 0.032, 1.5, 6), woodM, 0, 0.25, 0));
-  const cres = mesh(new THREE.TorusGeometry(0.14, 0.025, 5, 16, Math.PI * 1.35), trim, 0, 1.08, 0); cres.rotation.z = -0.45;
-  const orb = sph(0.075, glowF(0xaef0ff), 0, 1.06, 0, 12, 10);
-  staff.add(cres, orb);
-  const lant = mesh(new THREE.BoxGeometry(0.08, 0.11, 0.08), glowF(0xffc870), -0.2, 0.76, 0.08);
-  body.add(legL, legR, robe, hem, belt, buckle, capePiv, mantle, scarf, tail, head, armL, armR, lant);
-  g.userData = { body, legL, legR, armL, armR, capePiv, head, staff, orb, mats: [cloakM, cloakDk] };
+  const coat = lamR(0x27304a, 0x070a12), coatDk = lamR(0x161c2c, 0x04060b), trim = lamR(0x6c7896, 0x0c0f18);
+  const leather = lamR(0x3a2c22, 0x080604), cloth = lamR(0x1c2130), skin = lamR(0x05060a), scarfM = lamR(0x7a2632, 0x14040a);
+  // legs: hip pivots, slim trousers, boots
+  const legL = limb(0.062, 0.62, cloth, -0.09, 0.84, 0), legR = limb(0.062, 0.62, cloth, 0.09, 0.84, 0);
+  for (const l of [legL, legR]) l.add(mesh(new THREE.BoxGeometry(0.11, 0.12, 0.22), leather, 0, -0.78, 0.035));
+  // long coat: fitted at the chest, flaring to a split hem just below the knee
+  const coatG = mesh(new THREE.LatheGeometry([V2(0.27, 0), V2(0.25, 0.08), V2(0.2, 0.45), V2(0.16, 0.78), V2(0.18, 0.98), V2(0.15, 1.06), V2(0, 1.08)], 20), coat, 0, 0.4, 0);
+  const hem = mesh(new THREE.TorusGeometry(0.265, 0.016, 4, 24), trim, 0, 0.42, 0); hem.rotation.x = Math.PI / 2;
+  const slit = mesh(new THREE.BoxGeometry(0.05, 0.42, 0.02), coatDk, 0, 0.62, 0.235); slit.rotation.x = -0.12;
+  const belt = mesh(new THREE.TorusGeometry(0.17, 0.022, 4, 20), leather, 0, 1.0, 0); belt.rotation.x = Math.PI / 2;
+  const pouch = mesh(new THREE.BoxGeometry(0.08, 0.09, 0.05), leather, 0.15, 0.95, 0.09); pouch.rotation.y = 0.6;
+  const capePiv = new THREE.Group();   // cloth cape (cloth.js) hangs from this body's shoulders
+  // shoulders: short mantle + a scarf wrapped high on the neck, one tail hanging
+  const mantle = mesh(new THREE.LatheGeometry([V2(0.26, 0), V2(0.24, 0.07), V2(0.15, 0.14), V2(0.06, 0.17)], 18), coatDk, 0, 1.33, 0);
+  const scarf = mesh(new THREE.TorusGeometry(0.1, 0.045, 6, 16), scarfM, 0, 1.5, 0.01); scarf.rotation.x = Math.PI / 2;
+  const tail = mesh(new THREE.BoxGeometry(0.06, 0.26, 0.025), scarfM, -0.06, 1.36, 0.12); tail.rotation.set(0.2, 0, -0.15);
+  // head: a deep hood over a shadowed face; two faint eye glints are the only light on the figure
+  const head = new THREE.Group(); head.position.set(0, 1.64, 0);
+  const hood = sph(0.135, coat, 0, 0.01, -0.015, 16, 12); hood.scale.set(1, 1.15, 1.12);
+  const peak = mesh(new THREE.ConeGeometry(0.07, 0.2, 8), coat, 0, 0.11, -0.12); peak.rotation.x = -1.2;
+  const face = sph(0.09, skin, 0, -0.02, 0.07); face.scale.set(1, 1.15, 0.6);
+  const lip = mesh(new THREE.TorusGeometry(0.095, 0.018, 5, 16), coatDk, 0, -0.005, 0.085);
+  const eyeM = glowR(0x9fdcff);
+  head.add(hood, peak, face, lip, sph(0.012, eyeM, -0.032, 0, 0.12, 6, 5), sph(0.012, eyeM, 0.032, 0, 0.12, 6, 5));
+  // arms: coat sleeves with dark gloves
+  const armL = limb(0.055, 0.5, coat, -0.22, 1.42, 0); armL.rotation.z = -0.12;
+  armL.add(sph(0.05, leather, 0, -0.62, 0));
+  const armR = limb(0.055, 0.46, coat, 0.22, 1.42, 0); armR.rotation.z = 0.1;
+  armR.add(sph(0.05, leather, 0, -0.58, 0));
+  // staff: tall plain shaft with a pale crystal that glows when casting
+  const staff = new THREE.Group(); staff.position.set(0, -0.58, 0.04); armR.add(staff);
+  staff.add(mesh(new THREE.CylinderGeometry(0.018, 0.024, 1.75, 6), leather, 0, 0.3, 0));
+  const cage = mesh(new THREE.TorusGeometry(0.06, 0.012, 4, 12), trim, 0, 1.2, 0);
+  const orb = mesh(new THREE.OctahedronGeometry(0.05), glowR(0xbfefff), 0, 1.22, 0); orb.scale.y = 1.6;
+  staff.add(cage, orb);
+  const lant = mesh(new THREE.BoxGeometry(0.06, 0.08, 0.06), glowR(0xffc070), -0.19, 0.94, 0.07);
+  body.add(legL, legR, coatG, hem, slit, belt, pouch, capePiv, mantle, scarf, tail, head, armL, armR, lant);
+  g.userData = { body, legL, legR, armL, armR, capePiv, head, staff, orb, mats: [coat, coatDk] };
   return g;
 }
 // cast: 0..1 (1 = the instant a bolt leaves), dash: true while dashing
 export function animWanderer(g, t, moving, cast = 0, dash = false) {
-  const u = g.userData, w = moving ? t * 11 : 0, s = Math.sin(w);
-  u.legL.rotation.x = s * 0.7; u.legR.rotation.x = -s * 0.7;
-  u.body.position.y = moving ? Math.abs(Math.cos(w)) * 0.05 : Math.sin(t * 2) * 0.012;
-  u.body.rotation.x = dash ? 0.45 : moving ? 0.08 : 0;
-  u.body.rotation.z = moving ? s * 0.035 : 0;
-  u.armL.rotation.x = -s * 0.6;
-  // casting: the staff arm thrusts forward and snaps back, the body recoils
-  const k = cast * cast;
-  u.armR.rotation.x = -0.15 + (moving ? s * 0.2 : 0) - k * 1.35;
+  const u = g.userData, w = moving ? t * 10 : 0, s = Math.sin(w);
+  u.legL.rotation.x = s * 0.62; u.legR.rotation.x = -s * 0.62;
+  u.body.position.y = moving ? Math.abs(Math.cos(w)) * 0.045 : Math.sin(t * 2) * 0.01;
+  u.body.rotation.x = dash ? 0.4 : moving ? 0.1 : 0;
+  u.body.rotation.z = moving ? s * 0.03 : 0;
+  u.armL.rotation.x = -s * 0.55;
+  const k = cast * cast;   // casting: the staff arm thrusts forward and snaps back
+  u.armR.rotation.x = -0.12 + (moving ? s * 0.18 : 0) - k * 1.3;
   u.staff.rotation.x = k * 0.5;
-  u.body.position.z = -k * 0.06;
-  u.capePiv.rotation.x = 0.15 + (moving ? 0.35 + Math.sin(t * 9) * 0.1 : Math.sin(t * 1.7) * 0.05) + (dash ? 0.6 : 0);
+  u.body.position.z = -k * 0.05;
   u.head.rotation.y = Math.sin(t * 0.7) * 0.08;
-  u.orb.scale.setScalar(1 + k * 1.6 + Math.sin(t * 5) * 0.12);
+  u.orb.scale.set(1 + k * 1.4, (1 + k * 1.4) * 1.6, 1 + k * 1.4);
+  u.orb.rotation.y = t * 2;
 }
 
 // ---------------------------------------------------------------- enemies
@@ -240,7 +244,15 @@ export function makeEnemy(type) {
 
 export function animEnemy(e, t) {
   const u = e.mesh.userData;
-  for (const m of u.mats) { if (e.flash > 0) m.emissive.setRGB(1, 1, 1); else if (m.userData.base !== undefined) m.emissive.setHex(m.userData.base); }
+  // hit flash beats status tints: shock flickers blue-white, burn pulses orange, frost tints cold blue
+  const shockOn = e.shockT > 0 && Math.sin(t * 70) > 0;
+  for (const m of u.mats) {
+    if (e.flash > 0) m.emissive.setRGB(1, 1, 1);
+    else if (shockOn) m.emissive.setRGB(0.45, 0.7, 1);
+    else if (e.burnT > 0) m.emissive.setRGB(0.5 + 0.2 * Math.sin(t * 22), 0.16, 0.02);
+    else if (e.slowT > 0) m.emissive.setRGB(0.1, 0.28, 0.45);
+    else if (m.userData.base !== undefined) m.emissive.setHex(m.userData.base);
+  }
   const pop = e.flash > 0 ? 1 + e.flash * 2.2 : 1;   // hit squash while flashing
   switch (e.type) {
     case 'slime': case 'slimelet': {

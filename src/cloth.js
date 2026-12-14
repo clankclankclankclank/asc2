@@ -1,13 +1,13 @@
 // Verlet cloth cape: a small particle grid pinned along the shoulders of a body group.
 // Simulated in world space, so inertia, turning and dashing make it trail and swing on its own.
 import * as THREE from 'three';
-import { lamF } from './models.js';
+import { flagged, FLAG_RAW } from './ascii.js';
 
 const G = -9.8, ITER = 6, DAMP = 0.985;
 
 export class Cape {
   // anchor: Object3D whose local frame defines the shoulder line (top edge at y=top, z=back)
-  constructor(scene, anchor, { cols = 6, rows = 9, width = 0.46, length = 0.86, top = 1.13, back = -0.17, color = 0x55607e, hem = 0xd9c58a } = {}) {
+  constructor(scene, anchor, { cols = 6, rows = 10, width = 0.42, length = 1.02, top = 1.44, back = -0.15, color = 0x1a2132, hem = 0x55607e } = {}) {
     Object.assign(this, { anchor, cols, rows, width, length, top, back });
     const n = cols * rows;
     this.p = new Float32Array(n * 3); this.o = new Float32Array(n * 3);
@@ -16,7 +16,8 @@ export class Cape {
     const col = new Float32Array(n * 3), base = new THREE.Color(color), trim = new THREE.Color(hem);
     for (let i = 0; i < n; i++) (Math.floor(i / cols) === rows - 1 ? trim : base).toArray(col, i * 3);
     this.geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mat = lamF(0xffffff); mat.vertexColors = true; mat.side = THREE.DoubleSide;
+    // raw shading like the wanderer it belongs to (not glyphs)
+    const mat = flagged(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x05070c, vertexColors: true, side: THREE.DoubleSide }), FLAG_RAW);
     this.mesh = new THREE.Mesh(this.geo, mat); this.mesh.frustumCulled = false; scene.add(this.mesh);
     // constraints: structural + shear + bend (skip-one), as [i, j, rest]
     this.c = [];
@@ -69,7 +70,7 @@ export class Cape {
         for (let i = cols; i < n; i++) {   // keep out of the body cylinder and above the ground
           // body = cone flaring from the shoulders to the robe hem; move prev too so a push adds no velocity
           const k = i * 3, ex = p[k] - cx, ez = p[k + 2] - cz, d = Math.hypot(ex, ez);
-          const R = 0.19 + 0.13 * Math.min(1, Math.max(0, (ground + 1.1 - p[k + 1]) / 0.8));
+          const R = 0.16 + 0.13 * Math.min(1, Math.max(0, (ground + 1.4 - p[k + 1]) / 1.0));
           if (d < R) { const s = R / (d || 1e-6), nx = cx + ex * s - p[k], nz = cz + ez * s - p[k + 2]; p[k] += nx; p[k + 2] += nz; o[k] += nx; o[k + 2] += nz; }
           if (p[k + 1] < ground + 0.03) { o[k + 1] += ground + 0.03 - p[k + 1]; p[k + 1] = ground + 0.03; }
         }
