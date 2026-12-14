@@ -37,7 +37,7 @@ export function makeWanderer() {
   const belt = mesh(new THREE.TorusGeometry(0.19, 0.03, 4, 20), bootM, 0, 0.84, 0); belt.rotation.x = Math.PI / 2;
   const buckle = mesh(new THREE.BoxGeometry(0.08, 0.07, 0.03), trim, 0, 0.84, 0.19);
   const capePiv = new THREE.Group(); capePiv.position.set(0, 1.12, -0.16);
-  capePiv.add(mesh(new THREE.BoxGeometry(0.4, 0.8, 0.03), cloakDk, 0, -0.42, 0));
+  // the cape itself is a verlet cloth (cloth.js) pinned to this body's shoulders
   const mantle = mesh(new THREE.LatheGeometry([V2(0.25, 0), V2(0.22, 0.12), V2(0.14, 0.2), V2(0, 0.22)], 16), cloakDk, 0, 0.98, 0);
   const scarf = mesh(new THREE.TorusGeometry(0.15, 0.055, 6, 16), scarfM, 0, 1.17, 0.01); scarf.rotation.x = Math.PI / 2;
   const tail = mesh(new THREE.BoxGeometry(0.08, 0.3, 0.03), scarfM, 0.09, 1.0, -0.17); tail.rotation.z = 0.25;
