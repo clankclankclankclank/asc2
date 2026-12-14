@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moonwell: ASCII roguelike shooter</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #04050a; overflow: hidden; font-family: Menlo, Monaco, monospace; color: #cfd6e6; }
+  canvas#game { position: fixed; left: 0; top: 0; cursor: crosshair; }
+  #hud { position: fixed; left: 14px; top: 10px; font-size: 13px; line-height: 1.55; white-space: pre; text-shadow: 0 0 6px #000; pointer-events: none; }
+  #hud .hp { color: #ff5a6e; font-size: 17px; letter-spacing: 2px; }
+  #hud .xp { color: #7dffb0; }
+  #hud .dim, .dim { color: #7c86a0; }
+  #mini { position: fixed; right: 12px; top: 12px; width: 192px; height: 128px; image-rendering: pixelated; border: 1px solid #2a3150; opacity: .85; background: #000; }
+  #boss { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); width: 420px; display: none; text-align: center; font-size: 12px; letter-spacing: 3px; color: #e6a0ff; pointer-events: none; }
+  #boss .bar { height: 8px; border: 1px solid #6b3a8a; margin-top: 4px; }
+  #boss .fill { height: 100%; width: 100%; background: #c050ff; box-shadow: 0 0 10px #c050ff; }
+  #toast { position: fixed; left: 50%; top: 20%; transform: translateX(-50%); font-size: 18px; color: #ffe9a8; text-shadow: 0 0 12px #000; opacity: 0; transition: opacity .4s; pointer-events: none; white-space: pre; text-align: center; }
+  #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(3,4,8,.62); text-align: center; }
+  #menu.hidden { display: none; }
+  pre.logo { color: #9fd3ff; text-shadow: 0 0 14px #3a7bd5; font-size: 14px; line-height: 1.15; margin: 0 0 14px; display: inline-block; text-align: left; }
+  .box { max-width: 780px; padding: 10px 20px; }
+  .box p { color: #9aa3b8; line-height: 1.6; margin: 6px 0; }
+  .key { color: #ffe08a; }
+  .cards { display: flex; gap: 14px; justify-content: center; margin-top: 16px; }
+  .card { background: #0c1020; border: 1px solid #33406b; color: #dfe6ff; font: inherit; font-size: 13px; padding: 16px 14px; width: 210px; cursor: pointer; text-align: left; line-height: 1.5; }
+  .card:hover { border-color: #9fd3ff; box-shadow: 0 0 14px #3a7bd5; }
+  .card b { color: #9fd3ff; display: block; margin-bottom: 4px; }
+  .big { font-size: 28px; letter-spacing: 4px; margin: 0 0 10px; }
+  #help { position: fixed; left: 14px; bottom: 10px; font-size: 11px; color: #59627a; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"></div>
+<canvas id="mini"></canvas>
+<div id="boss">THE HOLLOW KING<div class="bar"><div class="fill"></div></div></div>
+<div id="toast"></div>
+<div id="help">WASD move · mouse aim · hold click to shoot · SPACE dash · ESC pause</div>
+<div id="menu"><div class="box">
+<pre class="logo"> __  __  ___   ___  _   _ __        __ _____ _     _
+|  \/  |/ _ \ / _ \| \ | |\ \      / /| ____| |   | |
+| |\/| | | | | | | |  \| | \ \ /\ / / |  _| | |   | |
+| |  | | |_| | |_| | |\  |  \ V  V /  | |___| |___| |___
+|_|  |_|\___/ \___/|_| \_|   \_/\_/   |_____|_____|_____|</pre>
+<p>A moonlit ASCII roguelike shooter. Every run is a new map.</p>
+<p>Fight through the monster camps in the meadow, open chests, level up and pick boons.<br>
+Then follow the dirt path to the ruins and slay <span class="key">the Hollow King</span>.</p>
+<p><span class="key">WASD</span> move · <span class="key">mouse</span> aim · <span class="key">hold click</span> shoot · <span class="key">SPACE</span> dash · <span class="key">ESC</span> pause</p>
+<p style="margin-top:18px">Click or press <span class="key">ENTER</span> to begin</p>
+</div></div>
+<script src="world.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
