@@ -60,7 +60,7 @@ const GRASS_VS = /* glsl */`
 const GRASS_FS = /* glsl */`
   varying float vH; varying float vShade; varying float vLamp;
   void main(){
-    vec3 tip = mix(vec3(0.035, 0.3, 0.09), vec3(0.1, 0.55, 0.2), vShade);
+    vec3 tip = mix(vec3(0.03, 0.2, 0.04), vec3(0.1, 0.46, 0.09), vShade);   // moonlit meadow green, as in the reference
     vec3 c = tip * mix(0.35, 1.0, smoothstep(0.0, 0.6, vH));
     c += vec3(0.09, 0.07, 0.03) * vLamp * vH;
     gl_FragColor = vec4(c, ${FLAG_RAW.toFixed(1)});
@@ -123,8 +123,8 @@ export function buildWorld(w, scene, ascii, seed) {
   for (let k = 0; k < gp.count; k++) {
     const x = gp.getX(k), z = gp.getZ(k), h = groundH(x, z); gp.setY(k, h);
     const c = tile(Math.floor(x), Math.floor(z));
-    const path = c === 'd' ? 1 : 0;
-    gcol[k * 3] = 0.001 + path * 0.0025; gcol[k * 3 + 1] = 0.0015 + path * 0.0018; gcol[k * 3 + 2] = 0.0015 + path * 0.001;
+    const path = c === 'd' ? 1 : 0, meadow = c === 'g' || c === 'm' ? 1 : 0, wet = Math.min(1, Math.max(0, -h * 3));
+    gcol[k * 3] = (0.004 + meadow * 0.004 + path * 0.012) * (1 - wet); gcol[k * 3 + 1] = (0.004 + meadow * 0.022 + path * 0.007) * (1 - wet); gcol[k * 3 + 2] = (0.005 + meadow * 0.004 + path * 0.003) * (1 - wet);
   }
   gg.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
   gg.computeVertexNormals();
@@ -177,7 +177,7 @@ export function buildWorld(w, scene, ascii, seed) {
     uniforms: { uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uCamRight: { value: new THREE.Vector3(1, 0, 0) } },
   });
   out.grassMat = grassMat;
-  const DENS = { g: 58, m: 32, d: 16, T: 12, c: 26 }, CH = 12;
+  const DENS = { g: 72, m: 40, d: 14, T: 14, c: 26 }, CH = 12;
   const near = (x, y, c) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (tile(x + dx, y + dy) === c) return true; return false; };
   for (let cy = 0; cy < MH; cy += CH) for (let cx = 0; cx < MW; cx += CH) {
     const off = [], dat = [];
@@ -205,15 +205,15 @@ export function buildWorld(w, scene, ascii, seed) {
   // ---- sparkles over the grass (the white * o . glyphs), some drift like fireflies
   const si = c => SPECIALS.indexOf(c);
   const sPos = [], sGl = [], sPh = [], sCol = [], sSz = [];
-  for (let i = 0; i < 1500; i++) {   // fewer, dimmer sparkles: the meadow read as noise at 4200
+  for (let i = 0; i < 3200; i++) {   // small dew dots and rings (fine glyphs), like the reference meadow
     const x = 2 + R() * (MW - 4), z = 2 + R() * (MH - 4), c = tile(Math.floor(x), Math.floor(z));
     if (c !== 'g' && c !== 'm') continue;
     const h = groundH(x, z); if (h < WATER_Y + 0.1) continue;
     const fly = R() < 0.12;
     sPos.push(x, h + 0.35 + R() * 0.3, z);
-    const r = R(); sGl.push(si(r < 0.25 ? '.' : r < 0.65 ? '*' : 'o'));
+    const r = R(); sGl.push(si(r < 0.55 ? '.' : r < 0.9 ? 'o' : '*'));
     sPh.push(fly ? 50 + R() * 40 : R() * 40);
-    if (fly) sCol.push(0.7, 1.3, 0.6); else { const v = 0.55 + R() * 0.35; sCol.push(v, v, v * 1.05); }
+    if (fly) sCol.push(0.7, 1.3, 0.6); else { const v = 0.7 + R() * 0.4; sCol.push(v, v, v * 1.02); }
     sSz.push(fly ? 1.3 : 1.0 + R() * 0.3);
   }
   const sg = new THREE.BufferGeometry();
