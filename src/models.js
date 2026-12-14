@@ -69,6 +69,75 @@ export function makeWanderer() {
   g.userData = { body, legL, legR, armL, armR, capePiv, head, staff, orb, mats: [coat, coatDk] };
   return g;
 }
+// ---------------------------------------------------------------- the knight (second hero)
+// The reference video's swordsman, 1:1 in silhouette: hooded long-coat figure, pale steel edges, and the
+// broad curved navy greatsword it carries low and sweeps in a wide crescent. Armoured up as a knight:
+// layered pauldrons, cuirass, faulds, gauntlets, greaves, a steel brow under the hood. ~1.85 units tall.
+export function makeKnight() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const coat = lamF(0x2e3b62, 0x080c18), coatDk = lamF(0x1a2240, 0x05070f), steel = lamF(0xd2dcf2, 0x1c2030);
+  const steelDk = lamF(0x7b88a8, 0x0c0f18), leather = lamF(0x3a3040, 0x0a080e), cloth = lamF(0x1e2538), voidM = lamF(0x010103);
+  const bladeM = lamF(0x4a5f9e, 0x0c1430), edgeM = lamF(0xe8f0ff, 0x30384c);
+  // legs: dark hose, steel knee cops, greaves and sabatons
+  const legL = limb(0.07, 0.6, cloth, -0.1, 0.82, 0), legR = limb(0.07, 0.6, cloth, 0.1, 0.82, 0);
+  for (const l of [legL, legR]) {
+    l.add(sph(0.065, steel, 0, -0.36, 0.05, 8, 6));
+    l.add(mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.3, 8), steelDk, 0, -0.56, 0.01));
+    l.add(mesh(new THREE.BoxGeometry(0.13, 0.11, 0.24), steel, 0, -0.77, 0.04));
+  }
+  // long surcoat flaring to the shin, split at the front, over a cuirass
+  const coatG = mesh(new THREE.LatheGeometry([V2(0.31, 0), V2(0.29, 0.08), V2(0.23, 0.48), V2(0.2, 0.8), V2(0.23, 1.06), V2(0.18, 1.2), V2(0, 1.22)], 22), coat, 0, 0.26, 0);
+  const hem = mesh(new THREE.TorusGeometry(0.305, 0.022, 4, 26), steelDk, 0, 0.28, 0); hem.rotation.x = Math.PI / 2;
+  const cuirass = sph(0.215, steel, 0, 1.2, 0.03, 16, 12); cuirass.scale.set(1.05, 1.05, 0.8);
+  const ridge = mesh(new THREE.BoxGeometry(0.03, 0.3, 0.04), steelDk, 0, 1.2, 0.2);
+  // faulds: three stacked steel lames over the hips, like Astra's warden
+  const faulds = [0, 1, 2].map(i => { const f = mesh(new THREE.TorusGeometry(0.215 + i * 0.012, 0.03, 4, 22), i === 1 ? steelDk : steel, 0, 0.98 - i * 0.07, 0); f.rotation.x = Math.PI / 2; return f; });
+  const buckle = mesh(new THREE.BoxGeometry(0.08, 0.07, 0.03), edgeM, 0, 0.98, 0.23);
+  const capePiv = new THREE.Group();
+  // shoulders: three-lame pauldrons each side and a gorget
+  const pauls = [];
+  for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const p = sph(0.12 - i * 0.012, i === 1 ? steelDk : steel, sx * (0.23 + i * 0.02), 1.46 - i * 0.065, 0); p.scale.set(1.2, 0.62, 1.1); pauls.push(p);
+  }
+  const gorget = mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.1, 14), steel, 0, 1.52, 0);
+  const mantle = mesh(new THREE.LatheGeometry([V2(0.26, 0), V2(0.22, 0.07), V2(0.13, 0.13), V2(0.07, 0.16)], 18), coatDk, 0, 1.34, -0.02);
+  // head: deep hood over a steel brow band and visor slit, two cold eye glints
+  const head = new THREE.Group(); head.position.set(0, 1.68, 0);
+  const hood = sph(0.155, coat, 0, 0.015, -0.025, 18, 14); hood.scale.set(1, 1.12, 1.14);
+  const face = sph(0.1, voidM, 0, -0.025, 0.075); face.scale.set(1, 1.12, 0.6);
+  const brow = mesh(new THREE.TorusGeometry(0.105, 0.022, 5, 18, Math.PI), steel, 0, 0.02, 0.07);
+  const nasal = mesh(new THREE.BoxGeometry(0.022, 0.1, 0.02), steel, 0, -0.03, 0.15);
+  const eyeM = glowF(0xcff6ff);
+  head.add(hood, face, brow, nasal, sph(0.015, eyeM, -0.038, -0.005, 0.13, 6, 5), sph(0.015, eyeM, 0.038, -0.005, 0.13, 6, 5));
+  // arms: sleeves, steel vambraces and gauntlets
+  const arm = (x, len) => {
+    const a = limb(0.062, len, coat, x, 1.42, 0);
+    a.add(mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.2, 8), steel, 0, -len + 0.02, 0), mesh(new THREE.BoxGeometry(0.1, 0.1, 0.11), steelDk, 0, -len - 0.12, 0));
+    return a;
+  };
+  const armL = arm(-0.26, 0.48), armR = arm(0.26, 0.46);
+  armL.rotation.z = -0.12; armR.rotation.z = 0.1;
+  // the greatsword: broad curved blade (navy, pale cutting edge), steel guard, leather grip, pommel
+  const sword = new THREE.Group(); sword.position.set(0, -0.6, 0.02); armR.add(sword);
+  const L = 1.12, bs = new THREE.Shape();
+  bs.moveTo(-0.05, 0); bs.lineTo(0.06, 0);
+  bs.quadraticCurveTo(0.16, L * 0.5, 0.12, L * 0.86); bs.quadraticCurveTo(0.09, L * 0.98, 0.02, L);
+  bs.quadraticCurveTo(-0.02, L * 0.7, -0.05, 0);
+  const ex = { depth: 0.035, bevelEnabled: false, curveSegments: 10 };
+  const blade = mesh(new THREE.ExtrudeGeometry(bs, ex), bladeM, 0, 0, -0.0175);
+  const es = new THREE.Shape(); es.moveTo(0.06, 0.04); es.quadraticCurveTo(0.16, L * 0.5, 0.12, L * 0.86); es.quadraticCurveTo(0.09, L * 0.98, 0.02, L);
+  es.quadraticCurveTo(0.08, L * 0.95, 0.1, L * 0.86); es.quadraticCurveTo(0.135, L * 0.5, 0.035, 0.04);
+  const edge = mesh(new THREE.ExtrudeGeometry(es, { ...ex, depth: 0.045 }), edgeM, 0, 0, -0.0225);
+  const fuller = mesh(new THREE.BoxGeometry(0.018, L * 0.6, 0.05), coatDk, 0.025, L * 0.36, 0);
+  const bladeG = new THREE.Group(); bladeG.add(blade, edge, fuller); bladeG.position.y = 0.07; bladeG.rotation.x = Math.PI;   // blade runs along -y from the hand
+  const guard = mesh(new THREE.BoxGeometry(0.3, 0.035, 0.06), steel, 0, 0.04, 0);
+  const grip = mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.24, 6), leather, 0, 0.16, 0);
+  const pommel = sph(0.035, edgeM, 0, 0.3, 0, 8, 6);
+  sword.add(bladeG, guard, grip, pommel);
+  body.add(legL, legR, coatG, hem, cuirass, ridge, ...faulds, buckle, capePiv, mantle, ...pauls, gorget, head, armL, armR);
+  g.userData = { kind: 'knight', body, legL, legR, armL, armR, capePiv, head, staff: sword, orb: pommel, mats: [coat, coatDk] };
+  return g;
+}
 // cast: 0..1 (1 = the instant a bolt leaves), dash: true while dashing
 export function animWanderer(g, t, moving, cast = 0, dash = false) {
   const u = g.userData, w = moving ? t * 10 : 0, s = Math.sin(w);
@@ -77,6 +146,17 @@ export function animWanderer(g, t, moving, cast = 0, dash = false) {
   u.body.rotation.x = dash ? 0.4 : moving ? 0.1 : 0;
   u.body.rotation.z = moving ? s * 0.03 : 0;
   u.armL.rotation.x = -s * 0.55;
+  if (u.kind === 'knight') {
+    // greatsword: carried low and forward; a swing (cast 1 -> 0) whips the body round in a wide crescent
+    const sw = cast > 0 ? 1 - cast : -1, e = sw < 0 ? 0 : 1 - (1 - sw) ** 3;
+    u.body.rotation.y = sw < 0 ? 0 : 1.25 - e * 2.5;
+    u.armR.rotation.x = sw < 0 ? -0.45 + (moving ? s * 0.12 : 0) : -1.45;
+    u.armR.rotation.z = sw < 0 ? 0.25 : 0.1;
+    u.staff.rotation.x = sw < 0 ? -0.75 : 0;
+    u.armL.rotation.x = sw < 0 ? -s * 0.4 : -0.9;
+    u.head.rotation.y = sw < 0 ? Math.sin(t * 0.7) * 0.08 : -u.body.rotation.y * 0.4;
+    return;
+  }
   const k = cast * cast;   // casting: the staff arm thrusts forward and snaps back
   u.armR.rotation.x = -0.12 + (moving ? s * 0.18 : 0) - k * 1.3;
   u.staff.rotation.x = k * 0.5;
