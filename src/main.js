@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import './world.js';
 import { AsciiRenderer, occluderUniforms, flagged, FLAG_ASCII, FLAG_FINE, FLAG_RAW, SPECIALS } from './ascii.js';
 import { buildWorld, GRASS_LAYER } from './scene.js';
+import { Cape, selfTestCape } from './cloth.js';
 import { makeWanderer, animWanderer, makeEnemy, animEnemy, prepFlash, lam, glowF, lamF } from './models.js';
 
 const { genWorld, testWorld, SOLID } = globalThis.World;
@@ -34,6 +35,7 @@ function syncAtlas() {
   m.tAtlas.value = ascii.atlas.tex; m.uGrid.value.set(ascii.atlas.cols, 2);
   m.uPx.value = ascii.ch; m.uAspect.value = ascii.cw / ascii.ch;
   partMat.uniforms.tAtlas.value = ascii.fatlas.tex; partMat.uniforms.uGrid.value.set(ascii.fatlas.cols, 2);
+  haloMat.uniforms.uVH.value = ascii.h * ascii.dpr;
   partMat.uniforms.uPx.value = Math.round(ascii.fch * 1.2); partMat.uniforms.uAspect.value = ascii.fcw / ascii.fch;
 }
 
@@ -56,7 +58,7 @@ const ET = {
   wraith:   { hp: 4,   spd: 2.3,  r: 0.38, dmg: 1, xp: 3, col: [120, 230, 220], fly: true },
   spitter:  { hp: 5,   spd: 1.35, r: 0.44, dmg: 1, xp: 4, col: [180, 120, 235] },
   golem:    { hp: 26,  spd: 0.9,  r: 0.7,  dmg: 2, xp: 11, col: [160, 160, 170] },
-  boss:     { hp: 170, spd: 1.1,  r: 1.15, dmg: 2, xp: 0, col: [150, 80, 220] },
+  boss:     { hp: 120, spd: 1.0,  r: 1.15, dmg: 1, xp: 0, col: [150, 80, 220] },
 };
 // waves: every ~50s a pack spawns around you; composition escalates
 const WAVE_POOL = [['slime', 'bat'], ['slime', 'bat', 'skel'], ['skel', 'spitter', 'bat', 'wraith'], ['spitter', 'wraith', 'brute', 'skel'],
@@ -77,12 +79,12 @@ const UPG = [
 ];
 // arsenal: every weapon shares the boons (damage, fire rate, shots, pierce...) but uses them its own way
 const WEAPONS = {
-  staff:   { n: 'Moon Staff',   d: 'Reliable piercing bolts. Every boon applies.', rate: 1,    col: [170, 235, 255] },
+  staff:   { n: 'Moon Staff',   d: 'Reliable piercing bolts. Every boon applies.', rate: 0.9,    col: [170, 235, 255] },
   scatter: { n: 'Scatter Wand', d: 'Close-range burst of pellets with heavy knockback.', rate: 2.3, col: [255, 190, 110] },
   arc:     { n: 'Arc Lance',    d: 'Lightning that chains between nearby foes.', rate: 1.7,  col: [170, 200, 255] },
-  ember:   { n: 'Ember Orb',    d: 'Slow fireball that bursts in a wide blast.',  rate: 3.2,  col: [255, 130, 60] },
+  ember:   { n: 'Ember Orb',    d: 'Slow fireball that bursts in a wide blast.',  rate: 3.4,  col: [255, 130, 60] },
   disc:    { n: 'Star Disc',    d: 'Returning blade that cuts through everything.', rate: 2.1, col: [255, 230, 120] },
-  frost:   { n: 'Frost Needle', d: 'Rapid needles that slow whatever they hit.',  rate: 0.45, col: [150, 240, 255] },
+  frost:   { n: 'Frost Needle', d: 'Rapid needles that slow whatever they hit.',  rate: 0.65, col: [150, 240, 255] },
 };
 for (const W of Object.values(WEAPONS)) W.c = W.col.map(v => v / 255);
 const WEP_IDS = Object.keys(WEAPONS);
@@ -140,18 +142,45 @@ const waveEl = $('wave'), waveLbl = waveEl.querySelector('.wlbl'), waveFill = wa
 
 // ---------- pooled visuals for projectiles / pickups ----------
 function pool(geo, mat, n) { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; scene.add(m); return m; }
-const boltPool = pool(new THREE.SphereGeometry(0.12, 8, 6), glowF(0xe8fcff), 300);
-const trailPool = pool(new THREE.SphereGeometry(0.08, 6, 4), glowF(0x4aa8ff), 1500);
-const orbPool = pool(new THREE.SphereGeometry(0.1, 8, 6), glowF(0xff6ae0), 400);
-const gooPool = pool(new THREE.SphereGeometry(0.075, 8, 6), glowF(0xd8ff70), 120);
-const markPool = pool(new THREE.TorusGeometry(1, 0.02, 4, 48).rotateX(Math.PI / 2), flagged(new THREE.MeshBasicMaterial({ color: 0xffffff }), FLAG_FINE), 64);
-const arrowPool = pool(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 5).rotateX(Math.PI / 2), glowF(0xffb070), 100);
+// Projectiles and ground rings render as raw pixels: thin/small fine-flag geometry fails the fine cell
+// coverage test and shows up as black specks/outlines instead of glyphs.
+const glowRaw = color => flagged(new THREE.MeshBasicMaterial({ color }), FLAG_RAW);
+// additive blend that leaves the destination alpha (= the ASCII flag of what's underneath) untouched
+const addKeep = m => Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+const boltPool = pool(new THREE.SphereGeometry(0.15, 10, 8), glowRaw(0xffffff), 300);
+const trailPool = pool(new THREE.SphereGeometry(0.08, 6, 4), addKeep(glowRaw(0x2a6aa0)), 1500);
+const orbPool = pool(new THREE.SphereGeometry(0.16, 10, 8), glowRaw(0xff5ad8), 400);
+const gooPool = pool(new THREE.SphereGeometry(0.13, 8, 6), glowRaw(0xd8ff70), 120);
+const markPool = pool(new THREE.TorusGeometry(1, 0.025, 4, 48).rotateX(Math.PI / 2), addKeep(glowRaw(0xffffff)), 64);
+const arrowPool = pool(new THREE.CylinderGeometry(0.045, 0.045, 0.7, 5).rotateX(Math.PI / 2), glowRaw(0xffb070), 100);
 const gemPool = pool(new THREE.OctahedronGeometry(0.12), glowF(0x7dffb0), 400);
 const potPool = pool(new THREE.SphereGeometry(0.15, 8, 6), lamF(0xff4060, 0x600010), 40);
 const wispPool = pool(new THREE.SphereGeometry(0.16, 10, 8), glowF(0xc8f4ff), 4);
 // fx rings (shockwaves, telegraphs, level-up): fine-layer tori that the line detector turns into ( ) / \ -
-const fxPool = pool(new THREE.TorusGeometry(1, 0.022, 4, 64).rotateX(Math.PI / 2), flagged(new THREE.MeshBasicMaterial({ color: 0xffffff }), FLAG_FINE), 80);
+const fxPool = pool(new THREE.TorusGeometry(1, 0.03, 4, 64).rotateX(Math.PI / 2), addKeep(glowRaw(0xffffff)), 80);
 const ringPool = pool(new THREE.TorusGeometry(1, 0.035, 4, 40).rotateX(Math.PI / 2), flagged(new THREE.MeshBasicMaterial({ color: 0xffffff }), FLAG_ASCII), 24);
+// soft additive halos around projectiles/pickups so they read at a glance
+const HMAX = 900;
+const haloGeo = new THREE.BufferGeometry();
+haloGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(HMAX * 3), 3));
+haloGeo.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array(HMAX * 3), 3));
+haloGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(HMAX), 1));
+const haloMat = addKeep(new THREE.ShaderMaterial({
+  uniforms: { uVH: { value: innerHeight } },
+  vertexShader: `attribute vec3 aColor; attribute float aSize; uniform float uVH; varying vec3 vC;
+    void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = aSize * projectionMatrix[1][1] * uVH * 0.5 / -mv.z; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.0);
+    gl_FragColor = vec4(vC * a, 0.0); }`,
+}));
+const haloPts = new THREE.Points(haloGeo, haloMat); haloPts.frustumCulled = false; scene.add(haloPts);
+let nh = 0;
+function halo(x, y, z, c, size) {
+  if (nh >= HMAX) return;
+  const pa = haloGeo.attributes.position.array, ca = haloGeo.attributes.aColor.array, i = nh * 3;
+  pa[i] = x; pa[i + 1] = y; pa[i + 2] = z; ca[i] = c[0]; ca[i + 1] = c[1]; ca[i + 2] = c[2]; haloGeo.attributes.aSize.array[nh++] = size;
+}
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
 
 // particles: raw glyph points (* + .) like the video's sparkles
@@ -170,7 +199,7 @@ const partMat = new THREE.ShaderMaterial({
       gl_FragColor = vec4(vC, ${FLAG_RAW.toFixed(1)}); }`,
 });
 const partPts = new THREE.Points(partGeo, partMat); partPts.frustumCulled = false; scene.add(partPts);
-const GL_STAR = SPECIALS.indexOf('*'), GL_PLUS = SPECIALS.indexOf('+'), GL_DOT = SPECIALS.indexOf('.'), GL_O = SPECIALS.indexOf('o');
+const GL_TILDE = SPECIALS.indexOf('~'), GL_STAR = SPECIALS.indexOf('*'), GL_PLUS = SPECIALS.indexOf('+'), GL_DOT = SPECIALS.indexOf('.'), GL_O = SPECIALS.indexOf('o');
 
 // ---------- run setup ----------
 function newRun() {
@@ -179,12 +208,12 @@ function newRun() {
   console.assert(probs.length === 0, 'world self-test failed', seed, probs);
   const w = genWorld(seed);
   if (W3) for (const o of W3.dispose) scene.remove(o);
-  if (S) { for (const e of S.en) scene.remove(e.mesh); scene.remove(S.pmesh); for (const c of S.chests) scene.remove(c.mesh); }
+  if (S) { for (const e of S.en) scene.remove(e.mesh); scene.remove(S.pmesh); scene.remove(S.cape.mesh); S.cape.geo.dispose(); for (const c of S.chests) scene.remove(c.mesh); }
   W3 = buildWorld(w, scene, ascii, seed);
   syncAtlas();
   const pmesh = makeWanderer(); scene.add(pmesh);
   S = {
-    w, seed, t: 0, time: 0, used: false, shake: 0, hurtT: 0, pmesh,
+    w, seed, t: 0, time: 0, used: false, shake: 0, hurtT: 0, pmesh, cape: new Cape(scene, pmesh.userData.body),
     cam: new THREE.Vector3(w.start.x, 0, w.start.y),
     p: { x: w.start.x + 0.5, y: w.start.y + 0.5, hp: 6, max: 6, inv: 0, dash: 0, dashCd: 0, ddx: 0, ddy: 0, fireCd: 0,
       ax: 0, ay: 1, moving: false, rate: 0.3, dmg: 1, shots: 1, pierce: 0, bounce: 0, speed: 4.3, bspd: 15,
@@ -228,7 +257,8 @@ function spawnEnemy(type, x, y, elite = false) {
 
 // ---------- collision ----------
 const tileAt = (x, y) => { const w = S.w; return x < 0 || y < 0 || x >= w.MW || y >= w.MH ? 'T' : w.t[y][x]; };
-const solidFor = (x, y, fly) => { const c = tileAt(Math.floor(x), Math.floor(y)); return fly ? c === 'W' : SOLID.has(c); };
+// fly: true = only walls block; 'wade' = the wanderer, who walks on water
+const solidFor = (x, y, fly) => { const c = tileAt(Math.floor(x), Math.floor(y)); return fly === true ? c === 'W' : fly === 'wade' && c === 'w' ? false : SOLID.has(c); };
 const bulletSolid = (x, y) => { const c = tileAt(Math.floor(x), Math.floor(y)); return c === 'W' || c === 'T'; };
 const hits = (x, y, r, fly) => solidFor(x - r, y - r, fly) || solidFor(x + r, y - r, fly) || solidFor(x - r, y + r, fly) || solidFor(x + r, y + r, fly);
 function move(o, dx, dy, r, fly) {
@@ -243,14 +273,15 @@ function updateFlow() {
   const d = S.flow || (S.flow = new Int16Array(MW * MH));
   d.fill(-1);
   const sx = Math.floor(S.p.x), sy = Math.floor(S.p.y), q = new Int32Array(MW * MH);
+  const wet = w.t[sy]?.[sx] === 'w', block = c => SOLID.has(c) && !(wet && c === 'w');
   let h = 0, tl = 0;
   q[tl++] = sy * MW + sx; d[sy * MW + sx] = 0;
   while (h < tl) {
     const k = q[h++], x = k % MW, y = (k / MW) | 0;
     for (let i = 0; i < 8; i++) {
       const nx = x + DX[i], ny = y + DY[i];
-      if (nx < 0 || ny < 0 || nx >= MW || ny >= MH || SOLID.has(w.t[ny][nx])) continue;
-      if (i >= 4 && (SOLID.has(w.t[y][nx]) || SOLID.has(w.t[ny][x]))) continue;
+      if (nx < 0 || ny < 0 || nx >= MW || ny >= MH || block(w.t[ny][nx])) continue;
+      if (i >= 4 && (block(w.t[y][nx]) || block(w.t[ny][x]))) continue;
       const nk = ny * MW + nx;
       if (d[nk] < 0) { d[nk] = d[k] + 1; q[tl++] = nk; }
     }
@@ -265,7 +296,7 @@ function chaseDir(e) {
   for (let k = 0; k < 8; k++) {
     const nx = ex + DX[k], ny = ey + DY[k];
     if (nx < 0 || ny < 0 || nx >= MW || ny >= w.MH) continue;
-    if (k >= 4 && (SOLID.has(w.t[ey][nx]) || SOLID.has(w.t[ny][ex]))) continue;
+    if (SOLID.has(w.t[ny][nx]) || (k >= 4 && (SOLID.has(w.t[ey][nx]) || SOLID.has(w.t[ny][ex])))) continue;
     const v = S.flow[ny * MW + nx];
     if (v >= 0 && v < best) { best = v; bx = nx; by = ny; }
   }
@@ -301,7 +332,7 @@ function fire() {
   const p = S.p, wid = p.weps[p.wi], W = WEAPONS[wid];
   p.fireCd = p.rate * W.rate; p.fireT = 0.14; S.flashT = 0.07;
   const a = Math.atan2(p.ay, p.ax), ox = p.x + p.ax * 0.45, oy = p.y + p.ay * 0.45;
-  spray(p.x + p.ax * 0.55, p.y + p.ay * 0.55, 1.35, p.ax, p.ay, 6, W.col, 5, 0.5);
+  spray(p.x + p.ax * 0.55, p.y + p.ay * 0.55, 1.35, p.ax, p.ay, 3, W.col, 5, 0.5);
   sfx(wid);
   const shoot = (aa, spd, life, extra) => {
     const c = Math.cos(aa), sn = Math.sin(aa);
@@ -311,9 +342,9 @@ function fire() {
   else if (wid === 'scatter') {
     for (let i = 0, n = 6 + p.shots; i < n; i++) shoot(a + (Math.random() - 0.5) * 0.75, p.bspd * (0.75 + Math.random() * 0.4), 0.3, { pierce: 0, knock: 0.4 });
     S.shake = Math.max(S.shake, 0.08);
-  } else if (wid === 'ember') shoot(a, 7.5, 1.5, { dmg: p.dmg * 2 + 1, pierce: 0, bounce: 0, r: 0.35 });
-  else if (wid === 'disc') { const n = Math.min(3, p.shots); for (let i = 0; i < n; i++) shoot(a + (i - (n - 1) / 2) * 0.35, 13, 1.8, { pierce: 999, t: 0, hitT: new Map() }); }
-  else if (wid === 'frost') shoot(a + (Math.random() - 0.5) * 0.08, p.bspd * 1.45, 0.6, { dmg: 1 + Math.floor((p.dmg - 1) / 2), slow: true });
+  } else if (wid === 'ember') shoot(a, 7.5, 1.5, { dmg: p.dmg * 2 + 2, pierce: 0, bounce: 0, r: 0.35 });
+  else if (wid === 'disc') { const n = Math.min(2, p.shots); for (let i = 0; i < n; i++) shoot(a + (i - (n - 1) / 2) * 0.35, 13, 1.8, { pierce: 999, t: 0, hitT: new Map() }); }
+  else if (wid === 'frost') shoot(a + (Math.random() - 0.5) * 0.08, p.bspd * 1.45, 0.6, { slow: true });
   else if (wid === 'arc') zap();
 }
 // Arc Lance: hitscan into the aim cone, then chain to the nearest unhit foe
@@ -361,9 +392,9 @@ function damageEnemy(e, d, kx, ky, knock = 0.15) {
   e.hp -= d; e.flash = 0.12; wake(e);
   addText(e.x, e.y, e.r * 2.4 + 0.5, String(d), d >= 3 ? '#ffb040' : '#ffe08a', d >= 3 ? 1.5 : 1);
   const hl = Math.hypot(kx, ky);
-  if (hl) spray(e.x, e.y, e.r + 0.3, kx / hl, ky / hl, 7, [255, 240, 190], 7, 0.6);
-  burst(e.x, e.y, e.r, 4, e.col);
-  ring(e.x, e.y, 0.2, e.r + 0.45, 0.16, [255, 245, 210], e.r);
+  if (hl) spray(e.x, e.y, e.r + 0.3, kx / hl, ky / hl, 3, [255, 240, 190], 7, 0.6);
+  burst(e.x, e.y, e.r, 2, e.col);
+  if (d >= 2 || Math.random() < 0.25) ring(e.x, e.y, 0.2, e.r + 0.45, 0.16, [255, 245, 210], e.r);
   if (e.type !== 'boss' && e.st !== 'charge' && (kx || ky)) { const l = Math.hypot(kx, ky) || 1; move(e, kx / l * knock, ky / l * knock, e.r * 0.6, e.fly); }
   sfx('hit');
   if (e.hp <= 0) kill(e);
@@ -371,7 +402,7 @@ function damageEnemy(e, d, kx, ky, knock = 0.15) {
 function kill(e) {
   const p = S.p;
   e.dead = true; S.kills++; scene.remove(e.mesh); sfx('kill');
-  burst(e.x, e.y, e.r, e.type === 'boss' ? 120 : 26, e.col, e.type === 'boss' ? 1.8 : 1.2);
+  burst(e.x, e.y, e.r, e.type === 'boss' ? 90 : 14, e.col, e.type === 'boss' ? 1.8 : 1.2);
   ring(e.x, e.y, 0.3, e.r * 2.6 + 0.6, 0.35, e.col.map(c => Math.min(255, c + 60)));
   for (let i = 0; i < 4; i++) S.parts.push({ x: e.x + (Math.random() - 0.5) * 0.5, y: e.r, z: e.y + (Math.random() - 0.5) * 0.5, vx: 0, vy: 1.8 + Math.random(), vz: 0,
     life: 0.9, max: 0.9, col: [0.85, 0.9, 1], g: GL_O, nograv: true });
@@ -413,7 +444,7 @@ function hurtPlayer(d) {
 }
 function eshoot(e, ang, spd, kind) {
   const c = Math.cos(ang), s = Math.sin(ang);
-  S.eb.push({ x: e.x + c * e.r * 0.8, y: e.y + s * e.r * 0.8, vx: c * spd, vy: s * spd, life: 4, kind, r: kind === 'arrow' ? 0.1 : 0.18 });
+  S.eb.push({ x: e.x + c * e.r * 0.8, y: e.y + s * e.r * 0.8, vx: c * spd, vy: s * spd, life: 4, kind, r: kind === 'arrow' ? 0.1 : 0.14 });
 }
 function gainXp(n) {
   const p = S.p; p.xp += n;
@@ -445,9 +476,9 @@ function update(dt) {
   }
   p.moving = false;
   if (p.dash > 0) {
-    p.dash -= dt; move(p, p.ddx * 15 * dt, p.ddy * 15 * dt, 0.26); p.moving = true;
+    p.dash -= dt; move(p, p.ddx * 15 * dt, p.ddy * 15 * dt, 0.26, 'wade'); p.moving = true;
     S.parts.push({ x: p.x, y: 0.6 + Math.random() * 0.5, z: p.y, vx: 0, vy: 0.5, vz: 0, life: 0.35, max: 0.35, col: [0.35, 0.6, 1], g: GL_STAR });
-  } else if (ml) { move(p, mx * p.speed * dt, my * p.speed * dt, 0.26); p.moving = true; }
+  } else if (ml) { move(p, mx * p.speed * dt, my * p.speed * dt, 0.26, 'wade'); p.moving = true; }
   // F: auto-aim at the nearest visible enemy and fire on its own
   S.target = S.auto ? autoTarget() : null;
   if (S.target) { const dx = S.target.x - p.x, dy = S.target.y - p.y, l = Math.hypot(dx, dy) || 1; p.ax = dx / l; p.ay = dy / l; }
@@ -603,22 +634,22 @@ function bossAI(e, dt, dx, dy, dist) {
   if (e.cd <= 0) {
     const n = e.pat++ % 4, aim = Math.atan2(dy, dx);
     ring(e.x, e.y, 0.6, 4, 0.5, [200, 100, 255]); S.shake = Math.max(S.shake, 0.1);
-    if (n === 0) { const m = rage ? 24 : 16; for (let i = 0; i < m; i++) eshoot(e, (i / m) * 6.283 + e.ph, 4.5, 'orb'); }
-    else if (n === 1) { for (let i = -2; i <= 2; i++) eshoot(e, aim + i * 0.18, 6.5, 'orb'); }
+    if (n === 0) { const m = rage ? 16 : 12; for (let i = 0; i < m; i++) eshoot(e, (i / m) * 6.283 + e.ph, 4.5, 'orb'); }
+    else if (n === 1) { for (let i = -2; i <= 2; i++) eshoot(e, aim + i * 0.22, 5.5, 'orb'); }
     else if (n === 2) {
       const minions = S.en.filter(o => !o.dead && o.type !== 'boss' && Math.hypot(o.x - e.x, o.y - e.y) < 12).length;
-      if (minions < 8)
-        for (const type of ['skel', 'bat', 'bat'])
+      if (minions < 5)
+        for (const type of rage ? ['skel', 'bat'] : ['bat', 'bat'])
           for (let tries = 0; tries < 10; tries++) {
             const x = e.x + (Math.random() - 0.5) * 5, y = e.y + (Math.random() - 0.5) * 4;
             if (!hits(x, y, 0.3)) { const s = spawnEnemy(type, x, y); s.awake = true; burst(x, y, 0.5, 10, [180, 90, 255]); break; }
           }
-    } else e.spiral = 1.6;
-    e.cd = rage ? 1.3 : 2.0;
+    } else e.spiral = 1.1;
+    e.cd = rage ? 1.9 : 2.6;
   }
   if (e.spiral > 0) {
     e.spiral -= dt; e.spT -= dt;
-    if (e.spT <= 0) { e.spT = rage ? 0.05 : 0.07; for (const o of [0, Math.PI]) eshoot(e, S.t * 3 + o, 5, 'orb'); }
+    if (e.spT <= 0) { e.spT = rage ? 0.09 : 0.12; for (const o of [0, Math.PI]) eshoot(e, S.t * 3 + o, 5, 'orb'); }
   }
 }
 function updateBullets(dt) {
@@ -640,7 +671,7 @@ function updateBullets(dt) {
         break;
       }
       b.x = nx; b.y = ny;
-      if (s === 0 && Math.random() < 0.7) S.parts.push({ x: b.x, y: 0.75 + (Math.random() - 0.5) * 0.1, z: b.y, vx: (Math.random() - 0.5) * 0.6, vy: 0, vz: (Math.random() - 0.5) * 0.6,
+      if (s === 0 && Math.random() < 0.2) S.parts.push({ x: b.x, y: 0.75 + (Math.random() - 0.5) * 0.1, z: b.y, vx: (Math.random() - 0.5) * 0.6, vy: 0, vz: (Math.random() - 0.5) * 0.6,
         life: 0.22, max: 0.22, col: WEAPONS[b.kind].c, g: Math.random() < 0.5 ? GL_DOT : GL_STAR, nograv: true });
       for (const e of S.en) {
         if (e.dead) continue;
@@ -720,7 +751,12 @@ function ambient(dt) {
   // ripples on the water around the player
   const p = S.p; S.ringT -= dt;
   const nearW = W3.groundH(p.x, p.y) < -0.06 || W3.groundH(p.x, p.y + 0.6) < -0.2;
-  if (nearW && S.ringT <= 0 && mode === 'play') { S.ringT = p.moving ? 0.45 : 1.1; S.rings.push({ x: p.x, z: p.y + 0.15, t: 0 }); }
+  const onW = tileAt(Math.floor(p.x), Math.floor(p.y)) === 'w';
+  if (nearW && S.ringT <= 0 && mode === 'play') {
+    S.ringT = onW ? (p.moving ? 0.22 : 0.9) : p.moving ? 0.45 : 1.1; S.rings.push({ x: p.x, z: p.y, t: 0 });
+    if (onW && p.moving) for (let i = 0; i < 3; i++) S.parts.push({ x: p.x + (Math.random() - 0.5) * 0.4, y: -0.05, z: p.y + (Math.random() - 0.5) * 0.4,
+      vx: (Math.random() - 0.5) * 1.5, vy: 1.2 + Math.random(), vz: (Math.random() - 0.5) * 1.5, life: 0.4, max: 0.4, col: [0.6, 0.8, 1], g: GL_TILDE });
+  }
   for (const r of S.rings) r.t += dt;
   S.rings = S.rings.filter(r => r.t < 2.2);
   toastT -= dt; if (toastT <= 0) toastEl.style.opacity = 0;
@@ -758,9 +794,10 @@ function sync(dt) {
   // player
   const alive = mode !== 'dead';
   S.pmesh.visible = alive && !(p.inv > 0 && p.dash <= 0 && Math.floor(t * 14) % 2);
-  S.pmesh.position.set(p.x, Math.max(gh(p.x, p.y), -0.25), p.y);
+  S.pmesh.position.set(p.x, Math.max(gh(p.x, p.y), -0.12), p.y);   // stands on the water surface
   S.pmesh.rotation.y = Math.atan2(p.ax, p.ay);
   animWanderer(S.pmesh, t, p.moving, clamp(p.fireT / 0.14, 0, 1), p.dash > 0);
+  S.cape.update(dt, p.x, p.y, S.pmesh.position.y, t, S.pmesh.visible && !!S.pmesh.parent);
   lantern.position.set(p.x, 1.6, p.y + 0.4);
   lantern.intensity = alive ? 9 * (0.9 + 0.1 * Math.sin(t * 9) * Math.sin(t * 5.3)) : 0;
   muzzle.position.set(p.x + p.ax * 0.6, 1.4, p.y + p.ay * 0.6); muzzle.intensity = S.flashT > 0 ? 22 * S.flashT / 0.07 : 0;
@@ -794,7 +831,7 @@ function sync(dt) {
   for (const c of S.chests) { const lid = c.mesh.userData.lid; lid.rotation.x += ((c.open ? -1.9 : 0) - lid.rotation.x) * Math.min(1, dt * 6); c.mesh.userData.lock.visible = !c.open; }
 
   // pools
-  let n = 0, nt = 0;
+  let n = 0, nt = 0; nh = 0;
   for (const bl of S.bul) {
     const k = bl.kind;
     _q.setFromAxisAngle(_s.set(0, 1, 0), k === 'disc' ? t * 25 : Math.atan2(bl.vx, bl.vy));
@@ -803,15 +840,19 @@ function sync(dt) {
     else if (k === 'frost') _s.set(0.5, 0.5, 2.2);
     else if (k === 'scatter') _s.setScalar(0.65);
     else _s.setScalar(1);
-    _m.compose(_p.set(bl.x, 0.75, bl.y), _q, _s); boltPool.setColorAt(n, _c.setRGB(...WEAPONS[k].c)); boltPool.setMatrixAt(n++, _m);
+    const wc = WEAPONS[k].c;
+    _m.compose(_p.set(bl.x, 0.75, bl.y), _q, _s); boltPool.setColorAt(n, _c.setRGB(0.55 + wc[0] * 0.6, 0.55 + wc[1] * 0.6, 0.55 + wc[2] * 0.6)); boltPool.setMatrixAt(n++, _m);
+    halo(bl.x, 0.75, bl.y, [wc[0] * 0.5, wc[1] * 0.5, wc[2] * 0.5], k === 'ember' ? 1.0 : k === 'disc' ? 0.75 : k === 'scatter' ? 0.32 : 0.5);
     if (k === 'ember' && Math.random() < 0.5) S.parts.push({ x: bl.x, y: 0.8, z: bl.y, vx: (Math.random() - 0.5), vy: 1.2, vz: (Math.random() - 0.5), life: 0.35, max: 0.35, col: [1, 0.55, 0.2], g: GL_STAR, nograv: true });
     const l = Math.hypot(bl.vx, bl.vy) || 1;
-    for (let k = 1; k <= 3; k++) { _m.compose(_p.set(bl.x - bl.vx / l * k * 0.16, 0.75, bl.y - bl.vy / l * k * 0.16), _q.identity(), _s.setScalar(1 - k * 0.22)); trailPool.setMatrixAt(nt++, _m); }
+    for (let j = 1; j <= 4; j++) { _m.compose(_p.set(bl.x - bl.vx / l * j * 0.14, 0.75, bl.y - bl.vy / l * j * 0.14), _q.identity(), _s.setScalar(1.3 - j * 0.24)); trailPool.setColorAt(nt, _c.setRGB(wc[0] * 0.5, wc[1] * 0.5, wc[2] * 0.5)); trailPool.setMatrixAt(nt++, _m); }
   }
   boltPool.count = n; trailPool.count = nt; boltPool.instanceMatrix.needsUpdate = trailPool.instanceMatrix.needsUpdate = true;
   if (boltPool.instanceColor) boltPool.instanceColor.needsUpdate = true;
+  if (trailPool.instanceColor) trailPool.instanceColor.needsUpdate = true;
   let no = 0, na = 0, ngo = 0;
   for (const e of S.eb) {
+    halo(e.x, 0.75, e.y, e.kind === 'goo' ? [0.4, 0.55, 0.1] : e.kind === 'orb' ? [0.65, 0.1, 0.5] : [0.6, 0.3, 0.08], e.kind === 'orb' ? 0.62 : 0.5);
     if (e.kind === 'goo') { _m.compose(_p.set(e.x, 0.6 + Math.sin(t * 12 + e.x) * 0.1, e.y), _q.identity(), _s.setScalar(1)); gooPool.setMatrixAt(ngo++, _m); }
     else if (e.kind === 'orb') { _m.compose(_p.set(e.x, 0.8, e.y), _q.identity(), _s.setScalar(1 + Math.sin(t * 20 + e.x) * 0.15)); orbPool.setMatrixAt(no++, _m); }
     else { _q.setFromAxisAngle(_s.set(0, 1, 0), Math.atan2(e.vx, e.vy)); _m.compose(_p.set(e.x, 0.75, e.y), _q, _s.set(1, 1, 1)); arrowPool.setMatrixAt(na++, _m); }
@@ -820,7 +861,6 @@ function sync(dt) {
   // persistent ground markers: player ring, auto-target ring, elite rings
   let nm = 0;
   const mark = (x, z, r, c) => { if (nm >= 64) return; _m.compose(_p.set(x, 0.05, z), _q.identity(), _s.set(r, 1, r)); markPool.setMatrixAt(nm, _m); markPool.setColorAt(nm++, _c.setRGB(c[0], c[1], c[2])); };
-  if (mode !== 'dead') mark(p.x, p.y, 0.55 + Math.sin(t * 3) * 0.03, [0.35, 0.6, 0.9]);
   if (S.target) mark(S.target.x, S.target.y, S.target.r + 0.35 + Math.sin(t * 10) * 0.05, [1, 0.35, 0.3]);
   for (const e of S.en) if (e.elite) mark(e.x, e.y, e.r + 0.25, [1, 0.8, 0.3]);
   markPool.count = nm; markPool.instanceMatrix.needsUpdate = true; if (markPool.instanceColor) markPool.instanceColor.needsUpdate = true;
@@ -829,6 +869,10 @@ function sync(dt) {
   for (const g of S.gems) { _q.setFromAxisAngle(_s.set(0, 1, 0), g.ph * 3); _m.compose(_p.set(g.x, 0.35 + Math.sin(g.ph * 3) * 0.08, g.y), _q, _s.set(1, 1.4, 1)); gemPool.setMatrixAt(ng++, _m); }
   for (const d of S.drops) { _m.compose(_p.set(d.x, 0.6 + Math.sin(t * 3) * 0.12, d.y), _q.setFromAxisAngle(_s.set(0, 1, 0), t * 2), _s.set(1.6, 2.2, 1.6)); gemPool.setMatrixAt(ng++, _m); }
   gemPool.count = ng; gemPool.instanceMatrix.needsUpdate = true;
+  for (const g of S.gems) halo(g.x, 0.35, g.y, [0.05, 0.25, 0.12], 0.32);
+  for (const d of S.drops) halo(d.x, 0.7, d.y, [0.5, 0.4, 0.15], 1.2);
+  for (const q of S.pots) halo(q.x, 0.25, q.y, [0.45, 0.06, 0.12], 0.45);
+  haloGeo.setDrawRange(0, nh); haloGeo.attributes.position.needsUpdate = haloGeo.attributes.aColor.needsUpdate = haloGeo.attributes.aSize.needsUpdate = true;
   let np = 0;
   for (const q of S.pots) { _m.makeTranslation(q.x, 0.2, q.y); potPool.setMatrixAt(np++, _m); }
   potPool.count = np; potPool.instanceMatrix.needsUpdate = true;
@@ -941,11 +985,11 @@ let lastWep = '';
 function hud() {
   const p = S.p, W = S.wave;
   const a = Math.round(Math.atan2(S.w.gate.y + 0.5 - p.y, S.w.gate.x + 0.5 - p.x) / (Math.PI / 4));
-  const s = `<span class="lbl">HP </span><span class="hp">${bar(p.hp, p.max, p.max * 2)}</span> <span class="hpn">${p.hp}/${p.max}</span>\n` +
-    `<span class="lbl">LV </span><span class="xp">${bar(p.xp, p.need, 14, '▰', '▱')}</span> <span class="dim">${p.lvl}</span>\n` +
-    `<span class="lbl">DASH </span>${p.dashCd <= 0 ? '<span class="xp">READY</span>' : '<span class="dim">' + bar(p.dashMax - p.dashCd, p.dashMax, 8, '▪', '·') + '</span>'}` +
-    `   <span class="lbl">AUTO </span>${S.auto ? '<span class="auto">● ON</span>' : '<span class="dim">○ off</span>'} <span class="dim">[F]</span>\n` +
-    `<span class="lbl">KILLS </span>${S.kills}   <span class="dim">camps ${S.campsCleared}/${S.w.camps.length} · ruins ${ARROWS[(a + 8) % 8]}</span>`;
+  const s = `${icon('hp')}<span class="hp">${bar(p.hp, p.max, Math.min(p.max * 2, 24))}</span> <span class="hpn">${p.hp}/${p.max}</span>\n` +
+    `${icon('gem')}<span class="xp">${bar(p.xp, p.need, 14, '▰', '▱')}</span> <span class="dim">LV</span> ${p.lvl}\n` +
+    `${icon('dash')}${p.dashCd <= 0 ? '<span class="xp">READY</span>  ' : '<span class="dim">' + bar(p.dashMax - p.dashCd, p.dashMax, 7, '▪', '·') + '</span>'}` +
+    `  ${icon('crosshair')}${S.auto ? '<span class="auto">AUTO</span>' : '<span class="dim">auto</span>'} <span class="dim">[F]</span>\n` +
+    `${icon('skull')}${S.kills}  ${icon('lantern')}<span class="dim">${S.campsCleared}/${S.w.camps.length}</span>  ${icon('compass')}<span class="dim">ruins ${ARROWS[(a + 8) % 8]}</span>`;
   if (s !== lastHud) { hudEl.innerHTML = s; lastHud = s; }
   const wk = p.weps.join() + p.wi;
   if (wk !== lastWep) {
@@ -965,7 +1009,7 @@ function hud() {
   } else bossEl.style.display = 'none';
   // wave bar: enemies left in the current wave, else countdown to the next one
   waveEl.style.display = mode === 'play' || mode === 'paused' || mode === 'choice' ? 'block' : 'none';
-  waveEl.style.top = bossOn ? '74px' : '12px';
+  waveEl.style.top = bossOn ? '104px' : '12px';
   if (bossOn) { waveLbl.textContent = 'THE KING HOLDS THE WAVES'; waveFill.style.width = '0%'; }
   else if (W.left > 0) { waveLbl.textContent = `WAVE ${W.n} · ${W.left}/${W.total} REMAIN`; waveFill.style.width = (100 * W.left / W.total) + '%'; waveEl.classList.add('live'); }
   else { waveLbl.textContent = `WAVE ${W.n + 1} IN ${Math.ceil(W.t)}s`; waveFill.style.width = (100 * (1 - W.t / (W.n ? 50 : 35))) + '%'; waveEl.classList.remove('live'); }
@@ -1079,7 +1123,8 @@ resize();
 newRun();
 if (params.has('autostart')) startRun();
 if (params.has('debug')) {
-  window.__dbg = { openChoice, giveWeapon, pickChoice,  S: () => S, mode: () => mode, update, frame: dt => frame(dt), camera };
+  console.log('cape self-test drop', selfTestCape().toFixed(3));
+  window.__dbg = { openChoice, giveWeapon, pickChoice, spawnEnemy,  S: () => S, mode: () => mode, update, frame: dt => frame(dt), camera };
   const tp = params.get('tp');  // ?tp=pond|camp|castle|x,y : jump somewhere for screenshots
   if (tp) {
     const w = S.w, p = S.p;
