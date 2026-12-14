@@ -220,6 +220,6 @@
   }
 
   const api = { genWorld, testWorld, SOLID, MW, MH };
+  globalThis.World = api;   // always: bundlers that wrap this as CJS also define `module`
   if (typeof module !== 'undefined') module.exports = api;
-  else globalThis.World = api;
 })();
